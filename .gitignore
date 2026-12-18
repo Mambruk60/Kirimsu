@@ -5,13 +5,14 @@ src-tauri/gen/
 *.log
 .DS_Store
 
-# Rahasia penandatanganan — jangan pernah di-commit
+# Signing secrets - never commit
 *.jks
 *.keystore
 keystore.properties
 key.properties
 
-# Artefak build besar & data lokal
-android/*-debug.apk
+# Build artifacts and local data (release binaries live in GitHub Releases)
+android/*.apk
+landing/downloads/
 portable/
 .toolshim/
