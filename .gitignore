@@ -1,0 +1,17 @@
+node_modules/
+dist/
+src-tauri/target/
+src-tauri/gen/
+*.log
+.DS_Store
+
+# Rahasia penandatanganan — jangan pernah di-commit
+*.jks
+*.keystore
+keystore.properties
+key.properties
+
+# Artefak build besar & data lokal
+android/*-debug.apk
+portable/
+.toolshim/

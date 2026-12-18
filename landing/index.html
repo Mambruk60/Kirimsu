@@ -1,0 +1,310 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Kirimsu — Kirim berkas tanpa internet</title>
+  <meta name="description" content="Kirimsu adalah aplikasi berbagi berkas di jaringan lokal untuk Windows dan Android. Kirim berkas tanpa internet, tanpa akun, dan tanpa cloud." />
+  <link rel="icon" href="assets/logo.svg" />
+  <link rel="stylesheet" href="styles.css" />
+  <script src="script.js" defer></script>
+</head>
+<body>
+  <a class="skip-link" href="#main">Langsung ke konten</a>
+
+  <!-- Latar dekoratif bergerak: orb gradien lembut yang melayang pelan. -->
+  <div class="bg-orbs" aria-hidden="true">
+    <span class="orb orb-1"></span>
+    <span class="orb orb-2"></span>
+    <span class="orb orb-3"></span>
+  </div>
+
+  <header class="site-header" id="top">
+    <nav class="nav" aria-label="Menu utama">
+      <a class="brand" href="#top">
+        <img class="brand-logo" src="assets/logo.svg" alt="" width="52" height="65" />
+        <span class="brand-name">Kirimsu</span>
+      </a>
+      <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="nav-menu" aria-label="Buka menu">
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" focusable="false">
+          <line x1="4" y1="6" x2="20" y2="6" />
+          <line x1="4" y1="12" x2="20" y2="12" />
+          <line x1="4" y1="18" x2="20" y2="18" />
+        </svg>
+      </button>
+      <ul class="nav-menu" id="nav-menu">
+        <li><a href="#fitur">Fitur</a></li>
+        <li><a href="#cara-kerja">Cara Kerja</a></li>
+        <li><a href="#privasi">Privasi</a></li>
+        <li><a href="#faq">FAQ</a></li>
+        <li><a class="btn btn-primary nav-cta" href="#unduh">Unduh</a></li>
+      </ul>
+    </nav>
+  </header>
+
+  <main id="main">
+    <section class="hero" id="unduh" aria-labelledby="hero-title">
+      <div class="hero-inner">
+        <div class="hero-copy">
+          <h1 class="hero-title" id="hero-title">Kirim berkas ke perangkat sekitar tanpa internet, tanpa pairing.</h1>
+          <p class="hero-sub">Bagikan dokumen, foto, dan video antar perangkat di jaringan Wi-Fi atau LAN yang sama. Langsung, cepat, dan tetap berjalan saat internet mati.</p>
+          <div class="hero-actions">
+            <a class="btn btn-primary" href="downloads/Kirimsu_0.1.0_x64-setup.exe" download>
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+                <path d="M12 3v12" /><path d="m7 10 5 5 5-5" /><path d="M5 21h14" />
+              </svg>
+              Unduh untuk Windows
+            </a>
+            <a class="btn btn-secondary" href="downloads/Kirimsu-hp-arm64-release.apk" download>
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+                <rect x="7" y="2" width="10" height="20" rx="2" /><line x1="11" y1="18" x2="13" y2="18" />
+              </svg>
+              APK Android
+            </a>
+          </div>
+          <p class="hero-note">
+            <span>Gratis · Tanpa akun · Tanpa internet</span>
+            <span class="hero-note-sep" aria-hidden="true">·</span>
+            <span>Installer <strong>1,9 MB</strong></span>
+            <span class="hero-note-sep" aria-hidden="true">·</span>
+            <span>APK <strong>7,4 MB</strong></span>
+          </p>
+        </div>
+        <div class="hero-visual" aria-hidden="true">
+          <div class="radar">
+            <span class="radar-ring"></span>
+            <span class="radar-ring"></span>
+            <span class="radar-ring"></span>
+            <span class="radar-dot"></span>
+            <span class="radar-dot"></span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="fitur" aria-labelledby="fitur-title">
+      <div class="section-head">
+        <h2 class="section-title" id="fitur-title">Fitur yang dibutuhkan, tanpa yang tidak perlu</h2>
+        <p class="section-sub">Semua yang diperlukan untuk memindahkan berkas antar perangkat di jaringan lokal, dalam satu aplikasi ringan.</p>
+      </div>
+      <div class="feature-grid">
+        <article class="feature-card">
+          <span class="feature-icon">
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+              <circle cx="12" cy="12" r="9" />
+              <circle cx="12" cy="12" r="5" />
+              <circle cx="12" cy="12" r="1" />
+              <line x1="12" y1="3" x2="12" y2="7" />
+              <line x1="21" y1="12" x2="17" y2="12" />
+            </svg>
+          </span>
+          <h3>Temukan di sekitar</h3>
+          <p>Radar menampilkan perangkat lain yang aktif di jaringan lokal, jadi kamu langsung tahu ke mana berkas bisa dikirim.</p>
+        </article>
+
+        <article class="feature-card">
+          <span class="feature-icon">
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+              <path d="M10 14 14 10" />
+              <path d="M8.5 12.5 6 15a4 4 0 0 0 5.7 5.7l2.5-2.5" />
+              <path d="M15.5 11.5 18 9a4 4 0 0 0-5.7-5.7L9.8 5.8" />
+            </svg>
+          </span>
+          <h3>Tanpa pairing</h3>
+          <p>Pilih perangkat, kirim berkas. Tidak ada kode, tidak ada proses pasangkan yang berbelit.</p>
+        </article>
+
+        <article class="feature-card">
+          <span class="feature-icon">
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+              <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
+              <circle cx="9" cy="7" r="4" />
+              <path d="M22 21v-2a4 4 0 0 0-3-3.87" />
+              <path d="M16 3.13a4 4 0 0 1 0 7.75" />
+            </svg>
+          </span>
+          <h3>Grup hingga 32 perangkat</h3>
+          <p>Kirim satu berkas ke banyak orang sekaligus dengan grup yang menampung sampai 32 anggota.</p>
+        </article>
+
+        <article class="feature-card">
+          <span class="feature-icon">
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+              <path d="M3 12a9 9 0 1 0 3-6.7" />
+              <polyline points="3 3 3 8 8 8" />
+              <polyline points="12 7 12 12 15 14" />
+            </svg>
+          </span>
+          <h3>Riwayat transfer</h3>
+          <p>Setiap pengiriman tercatat rapi, sehingga mudah menelusuri berkas yang sudah dikirim atau diterima.</p>
+        </article>
+
+        <article class="feature-card">
+          <span class="feature-icon">
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+              <rect x="2" y="4" width="14" height="10" rx="2" />
+              <line x1="6" y1="18" x2="13" y2="18" />
+              <line x1="9" y1="14" x2="9" y2="18" />
+              <rect x="17" y="9" width="5" height="11" rx="1.5" />
+              <line x1="19" y1="17" x2="20" y2="17" />
+            </svg>
+          </span>
+          <h3>Android + Windows</h3>
+          <p>Satu aplikasi untuk ponsel Android dan komputer Windows. Kirim antar keduanya tanpa adaptor.</p>
+        </article>
+
+        <article class="feature-card">
+          <span class="feature-icon">
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+              <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+              <path d="m9 12 2 2 4-4" />
+            </svg>
+          </span>
+          <h3>100% lokal dan offline</h3>
+          <p>Berkas berpindah langsung antar perangkat di jaringan yang sama. Tidak ada cloud, akun, atau telemetri.</p>
+        </article>
+      </div>
+    </section>
+
+    <section class="section" id="cara-kerja" aria-labelledby="cara-kerja-title">
+      <div class="section-head">
+        <h2 class="section-title" id="cara-kerja-title">Cara kerja</h2>
+        <p class="section-sub">Dari dua perangkat yang belum saling mengenal sampai berkas tiba — tiga langkah, tanpa kode dan tanpa akun.</p>
+      </div>
+      <ol class="steps">
+        <li class="step">
+          <span class="step-art" aria-hidden="true">
+            <svg viewBox="0 0 200 120" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" focusable="false">
+              <rect x="24" y="34" width="66" height="44" rx="5" />
+              <path d="M14 88h86" />
+              <path d="M46 78h22" />
+              <rect x="132" y="26" width="34" height="60" rx="6" />
+              <line x1="144" y1="78" x2="154" y2="78" />
+              <g class="art-signal">
+                <path d="M106 48a16 16 0 0 1 0 22" />
+                <path d="M98 42a26 26 0 0 1 0 34" />
+              </g>
+            </svg>
+          </span>
+          <span class="step-num">1</span>
+          <h3>Jalankan di kedua perangkat</h3>
+          <p>Buka Kirimsu di pengirim dan penerima, lalu sambungkan keduanya ke jaringan Wi-Fi atau LAN yang sama. Tanpa akun, tanpa daftar.</p>
+        </li>
+        <li class="step">
+          <span class="step-art" aria-hidden="true">
+            <svg viewBox="0 0 200 120" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" focusable="false">
+              <circle cx="100" cy="60" r="44" class="art-ring" />
+              <circle cx="100" cy="60" r="28" class="art-ring" />
+              <circle cx="100" cy="60" r="12" class="art-ring" />
+              <g class="art-sweep">
+                <path d="M100 60V16a44 44 0 0 1 38 22z" fill="currentColor" stroke="none" opacity="0.18" />
+                <line x1="100" y1="60" x2="100" y2="16" />
+              </g>
+              <circle cx="128" cy="42" r="4.5" class="art-dot" fill="currentColor" stroke="none" />
+              <circle cx="78" cy="82" r="4.5" class="art-dot art-dot-2" fill="currentColor" stroke="none" />
+            </svg>
+          </span>
+          <span class="step-num">2</span>
+          <h3>Pindai lewat radar</h3>
+          <p>Tekan Pindai perangkat. Radar menemukan semua Kirimsu lain di jaringan yang sama beserta namanya, jadi kamu tahu persis ke mana berkas akan pergi.</p>
+        </li>
+        <li class="step">
+          <span class="step-art" aria-hidden="true">
+            <svg viewBox="0 0 200 120" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" focusable="false">
+              <rect x="22" y="40" width="46" height="36" rx="5" />
+              <path d="M36 88h18" />
+              <rect x="136" y="34" width="38" height="52" rx="6" />
+              <line x1="148" y1="78" x2="162" y2="78" />
+              <path d="M76 58h48" class="art-dash" stroke-dasharray="6 6" />
+              <path d="m118 52 6 6-6 6" />
+              <g class="art-file">
+                <rect x="90" y="46" width="18" height="22" rx="2.5" fill="#ffffff" />
+                <path d="M94 53h10M94 58h10M94 63h6" />
+              </g>
+            </svg>
+          </span>
+          <span class="step-num">3</span>
+          <h3>Ketuk, pilih berkas, kirim</h3>
+          <p>Ketuk perangkat tujuan, pilih satu atau beberapa berkas, lalu kirim. Berkasnya langsung tersimpan di folder tujuan pada perangkat penerima.</p>
+        </li>
+      </ol>
+    </section>
+
+    <section class="privacy-strip" id="privasi" aria-labelledby="privasi-title">
+      <div class="section-head">
+        <h2 class="section-title" id="privasi-title">Privasi bukan fitur tambahan</h2>
+        <p class="section-sub">Kirimsu bekerja sepenuhnya di jaringan lokal. Tidak ada berkas atau data penggunaan yang dikirim ke server kami.</p>
+      </div>
+      <ul class="privacy-points">
+        <li>
+          <span class="privacy-icon">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+              <path d="m2 2 20 20" />
+              <path d="M5.8 5.8A6 6 0 0 0 6 17.5h9.5" />
+              <path d="M17 8.7a4.5 4.5 0 0 1 2.7 7.5" />
+            </svg>
+          </span>
+          <span>Tanpa cloud dan akun</span>
+        </li>
+        <li>
+          <span class="privacy-icon">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+              <ellipse cx="12" cy="5" rx="8" ry="3" />
+              <path d="M4 5v6c0 1.7 3.6 3 8 3s8-1.3 8-3V5" />
+              <path d="M4 11v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6" />
+            </svg>
+          </span>
+          <span>Data tersimpan lokal</span>
+        </li>
+        <li>
+          <span class="privacy-icon">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+              <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+              <path d="m9 12 2 2 4-4" />
+            </svg>
+          </span>
+          <span>Tanpa telemetri</span>
+        </li>
+      </ul>
+    </section>
+
+    <section class="section" id="faq" aria-labelledby="faq-title">
+      <div class="section-head">
+        <h2 class="section-title" id="faq-title">Pertanyaan yang sering diajukan</h2>
+        <p class="section-sub">Hal-hal yang paling sering ditanyakan sebelum memulai.</p>
+      </div>
+      <div class="faq-list">
+        <details class="faq-item">
+          <summary>Apakah perlu internet?</summary>
+          <p>Tidak. Kirimsu bekerja pada satu jaringan Wi-Fi atau LAN yang sama, tanpa koneksi internet.</p>
+        </details>
+        <details class="faq-item">
+          <summary>Perlu pairing?</summary>
+          <p>Tidak. Perangkat di jaringan yang sama langsung terdeteksi, lalu kamu tinggal memilih tujuan dan mengirim.</p>
+        </details>
+        <details class="faq-item">
+          <summary>Perangkat apa saja yang didukung?</summary>
+          <p>Windows dan Android. Keduanya bisa saling mengirim berkas selama berada di jaringan yang sama.</p>
+        </details>
+        <details class="faq-item">
+          <summary>Di mana berkas diterima disimpan?</summary>
+          <p>Di folder penyimpanan yang kamu pilih di Pengaturan, sehingga kamu tetap mengendalikan lokasi berkas.</p>
+        </details>
+      </div>
+    </section>
+
+    <section class="cta-final" aria-labelledby="cta-title">
+      <h2 id="cta-title">Siap kirim tanpa internet?</h2>
+      <p>Unduh Kirimsu untuk Windows atau Android dan mulai berbagi berkas di jaringan lokal.</p>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="footer-brand">
+      <img src="assets/logo.svg" alt="" width="32" height="40" />
+      <span>Kirimsu</span>
+    </div>
+    <p class="footer-meta">Dibuat untuk berbagi cepat di jaringan lokal. · Dikembangkan oleh <span class="footer-credit">Naonao</span></p>
+  </footer>
+</body>
+</html>

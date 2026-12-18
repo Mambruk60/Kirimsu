@@ -1,0 +1,135 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html {
+    scrollbar-width: thin;
+    scrollbar-color: #bcd9ff #f6faff;
+  }
+
+  body {
+    /* Inset atas/bawah ditangani MainActivity lewat padding root WebView,
+       supaya header tidak menabrak status bar dan tab nav tidak tertutup
+       bilah navigasi sistem. */
+    background-color: #f6faff;
+    color: #2e3428;
+    font-family:
+      ui-sans-system, system-ui, "Segoe UI", Roboto, "Helvetica Neue", Arial,
+      sans-serif;
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+    -webkit-tap-highlight-color: transparent;
+    overscroll-behavior-y: contain;
+  }
+
+  ::selection {
+    background-color: #bcd9ff;
+    color: #2b3b27;
+  }
+
+  *::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+
+  *::-webkit-scrollbar-track {
+    background-color: transparent;
+  }
+
+  *::-webkit-scrollbar-thumb {
+    background-color: #bcd9ff;
+    border-radius: 9999px;
+    border: 2px solid #f6faff;
+  }
+
+  *::-webkit-scrollbar-thumb:hover {
+    background-color: #8dbdf5;
+  }
+
+  /* Di layar kecil (HP) sembunyikan scrollbar agar tidak muncul strip di tepi;
+     desktop tetap memakai scrollbar tipis sage di atas. */
+  @media (max-width: 767px) {
+    html {
+      scrollbar-width: none;
+    }
+
+    *::-webkit-scrollbar {
+      display: none;
+      width: 0;
+      height: 0;
+    }
+  }
+}
+
+@layer utilities {
+  .no-scrollbar {
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+  }
+
+  .no-scrollbar::-webkit-scrollbar {
+    display: none;
+  }
+
+  /* Transisi masuk radar saat tombol pindai ditekan. */
+  .radar-in {
+    animation: radar-in 420ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .radar-in {
+      animation: none;
+    }
+  }
+}
+
+@keyframes radar-in {
+  from {
+    opacity: 0;
+    transform: scale(0.92) translateY(-8px);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+/* Toast overlay kecil: masuk halus, keluar fade; layout halaman tidak
+   bergeser karena posisinya fixed di atas konten. */
+.toast-in {
+  animation: toast-in 280ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.toast-out {
+  animation: toast-out 200ms ease-in both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .toast-in,
+  .toast-out {
+    animation: none;
+  }
+}
+
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes toast-out {
+  from {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translateY(6px) scale(0.98);
+  }
+}
