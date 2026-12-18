@@ -45,6 +45,13 @@
       if (link) closeMenu();
     });
 
+    // Tap or click outside the panel closes it.
+    document.addEventListener("click", function (event) {
+      if (!isMenuOpen()) return;
+      if (navToggle.contains(event.target) || navMenu.contains(event.target)) return;
+      closeMenu();
+    });
+
     // Escape closes the panel and returns focus to the toggle.
     document.addEventListener("keydown", function (event) {
       if (event.key !== "Escape" && event.key !== "Esc") return;

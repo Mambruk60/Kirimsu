@@ -47,11 +47,13 @@
 html {
   -webkit-text-size-adjust: 100%;
   scroll-behavior: smooth;
+  overflow-x: clip;
 }
 
 body {
   margin: 0;
   min-height: 100vh;
+  overflow-x: clip;
   font-family: var(--font-sans);
   font-size: 1rem;
   line-height: 1.65;
@@ -391,7 +393,11 @@ button {
     flex-direction: column;
     align-items: stretch;
     gap: 0.25rem;
+    max-height: calc(100vh - 6.5rem);
+    max-height: calc(100dvh - 6.5rem);
     padding: 0.75rem;
+    overflow-y: auto;
+    overscroll-behavior: contain;
     background: var(--color-card);
     border: 1px solid var(--color-border);
     border-radius: var(--radius);
@@ -513,6 +519,14 @@ button {
   .hero-actions .btn {
     flex: 1 1 100%;
   }
+
+  .hero-note {
+    gap: 0.3rem 0.85rem;
+  }
+
+  .hero-note-sep {
+    display: none;
+  }
 }
 
 /* Decorative radar ------------------------------------------------------- */
@@ -543,17 +557,17 @@ button {
   animation: radar-pulse 6s ease-in-out infinite;
 }
 
-.radar-ring:nth-child(1) {
+.radar-ring-1 {
   inset: 0;
 }
 
-.radar-ring:nth-child(2) {
+.radar-ring-2 {
   inset: 16.5%;
   border-color: rgba(32, 115, 216, 0.28);
   animation-delay: -2s;
 }
 
-.radar-ring:nth-child(3) {
+.radar-ring-3 {
   inset: 33%;
   background: rgba(255, 255, 255, 0.45);
   border-color: rgba(32, 115, 216, 0.36);
@@ -582,12 +596,12 @@ button {
   animation: dot-ping 3.6s ease-out infinite;
 }
 
-.radar-dot:nth-child(4) {
+.radar-dot-1 {
   top: 27%;
   left: 61%;
 }
 
-.radar-dot:nth-child(5) {
+.radar-dot-2 {
   top: 63%;
   left: 30%;
   color: var(--color-accent);
@@ -595,7 +609,7 @@ button {
   animation-delay: -1.8s;
 }
 
-.radar-dot:nth-child(5)::after {
+.radar-dot-2::after {
   animation-delay: -1.8s;
 }
 
@@ -633,8 +647,18 @@ button {
   }
 }
 
-/* Sapuan radar berputar perlahan di atas ring. */
-.radar::before {
+/* Sapuan radar berputar di dalam lapisan clip melingkar. Tanpa lapisan ini,
+   kotak yang berputar memperluas area gulir horizontal dan membuat halaman
+   mobile bisa digeser ke samping saat animasi berjalan. */
+.radar-sweep {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border-radius: 50%;
+  pointer-events: none;
+}
+
+.radar-sweep::before {
   content: "";
   position: absolute;
   inset: 0;
@@ -648,7 +672,6 @@ button {
   -webkit-mask: radial-gradient(circle, transparent 30%, #000 31%);
   mask: radial-gradient(circle, transparent 30%, #000 31%);
   animation: radar-sweep 7s linear infinite;
-  pointer-events: none;
 }
 
 @keyframes radar-sweep {
@@ -782,7 +805,9 @@ button {
 /* Ilustrasi tiap langkah sebagai "asset grafis" inline. */
 .step-art {
   display: block;
-  margin-bottom: 1.1rem;
+  width: 100%;
+  max-width: 22rem;
+  margin: 0 auto 1.1rem;
   overflow: hidden;
   color: var(--color-primary);
   background: linear-gradient(160deg, #eaf4ff, #f8fbff);
@@ -914,6 +939,37 @@ button {
 .step p {
   margin-top: 0.45rem;
   color: var(--color-ink-muted);
+}
+
+/* Di tablet, tiap langkah menjadi kartu mendatar agar ilustrasi tidak
+   membesar memenuhi lebar layar dan halaman tetap ringkas. */
+@media (min-width: 640px) and (max-width: 899.98px) {
+  .steps {
+    gap: 1.25rem;
+  }
+
+  .step {
+    display: grid;
+    grid-template-columns: minmax(0, 0.9fr) minmax(0, 1fr);
+    grid-template-rows: auto auto 1fr;
+    column-gap: 1.5rem;
+    align-items: start;
+    padding: 1.25rem;
+  }
+
+  .step-art {
+    grid-column: 1;
+    grid-row: 1 / -1;
+    align-self: center;
+    max-width: none;
+    margin-bottom: 0;
+  }
+
+  .step-num,
+  .step h3,
+  .step p {
+    grid-column: 2;
+  }
 }
 
 @media (min-width: 900px) {
@@ -1299,7 +1355,7 @@ button {
   .radar-ring,
   .radar-dot,
   .radar-dot::after,
-  .radar::before,
+  .radar-sweep::before,
   .orb {
     animation: none !important;
   }
