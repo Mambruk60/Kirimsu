@@ -145,6 +145,7 @@ export interface UpdateInfo {
   currentVersion: string;
   latestVersion: string;
   downloadUrl: string;
+  androidDownloadUrl?: string;
   releaseUrl: string;
   notes?: string | null;
 }

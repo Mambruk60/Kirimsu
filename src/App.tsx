@@ -1299,14 +1299,16 @@ export default function App() {
       }
       return;
     }
-    const url = info.downloadUrl || info.releaseUrl;
+    const url = isAndroid
+      ? info.androidDownloadUrl || info.releaseUrl
+      : info.downloadUrl || info.releaseUrl;
     try {
       await openExternalUrl(url);
       setUpdateInfo(null);
     } catch (err) {
       showError(`Gagal membuka tautan pembaruan: ${errorMessage(err)}`);
     }
-  }, [isWindowsDesktop, showError, updateInfo]);
+  }, [isAndroid, isWindowsDesktop, showError, updateInfo]);
 
   const handleAddFiles = useCallback((paths: string[]) => {
     setFiles((prev) => Array.from(new Set([...prev, ...paths])));

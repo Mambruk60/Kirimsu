@@ -115,6 +115,7 @@ pub struct UpdateInfo {
     pub current_version: String,
     pub latest_version: String,
     pub download_url: String,
+    pub android_download_url: String,
     pub release_url: String,
     pub notes: Option<String>,
 }

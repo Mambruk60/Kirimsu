@@ -98,10 +98,12 @@ Peristiwa backend ke UI (Tauri Events): `peer-found`, `group-found`,
   `%TEMP%\kirimsu-share-request.txt`, lalu frontend masuk ke mode pindai.
 - **Popup riwayat**: jendela `history-popup` (390×560) dibuka dari tray, memuat
   `index.html?popup=history`, dengan tombol kembali ke aplikasi utama dan tutup.
-- **Pembaruan**: `check_for_update` memeriksa GitHub Releases lewat `curl` dan
-  membandingkan versi numerik; `install_update` mengunduh installer resmi ke folder
-  temp lalu menjalankannya senyap (`/S`) dan keluar. Di luar Windows hanya tautan
-  rilis yang dibuka.
+- **Pembaruan**: `check_for_update` memeriksa GitHub Releases lewat `curl`,
+  membandingkan versi numerik, dan memilih aset sesuai platform
+  (`Kirimsu-Setup-Windows-x64.exe` atau `Kirimsu-Android-arm64.apk`);
+  `install_update` mengunduh installer resmi ke folder temp lalu menjalankannya
+  senyap (`/S`) dan keluar. Di Android/desktop lain tautan rilis/APK dibuka di
+  browser untuk dipasang pengguna.
 
 ## Keamanan frontend
 

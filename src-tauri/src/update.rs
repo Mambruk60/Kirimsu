@@ -9,6 +9,7 @@ use std::os::windows::process::CommandExt;
 const RELEASES_API_URL: &str =
     "https://api.github.com/repos/Mambruk60/Kirimsu/releases/latest";
 const WINDOWS_ASSET_NAME: &str = "Kirimsu-Setup-Windows-x64.exe";
+const ANDROID_ASSET_NAME: &str = "Kirimsu-Android-arm64.apk";
 #[cfg(target_os = "windows")]
 const DOWNLOAD_URL_PREFIX: &str =
     "https://github.com/Mambruk60/Kirimsu/releases/download/";
@@ -103,26 +104,33 @@ pub fn check_for_update() -> Result<UpdateInfo, String> {
         .and_then(|item| item.as_str())
         .map(|text| text.to_string());
 
-    let download_url = value
-        .get("assets")
-        .and_then(|item| item.as_array())
-        .and_then(|assets| {
-            assets.iter().find_map(|asset| {
-                let url = asset.get("browser_download_url")?.as_str()?;
-                if url.ends_with(WINDOWS_ASSET_NAME) {
-                    Some(url.to_string())
-                } else {
-                    None
-                }
+    let find_asset = |asset_name: &str| -> Option<String> {
+        value
+            .get("assets")
+            .and_then(|item| item.as_array())
+            .and_then(|assets| {
+                assets.iter().find_map(|asset| {
+                    let url = asset.get("browser_download_url")?.as_str()?;
+                    if url.ends_with(asset_name) {
+                        Some(url.to_string())
+                    } else {
+                        None
+                    }
+                })
             })
-        })
-        .unwrap_or_else(|| release_url.clone());
+    };
+
+    let download_url =
+        find_asset(WINDOWS_ASSET_NAME).unwrap_or_else(|| release_url.clone());
+    let android_download_url =
+        find_asset(ANDROID_ASSET_NAME).unwrap_or_else(|| release_url.clone());
 
     Ok(UpdateInfo {
         available: is_newer_version(&latest_version, &current_version),
         current_version,
         latest_version,
         download_url,
+        android_download_url,
         release_url,
         notes,
     })
