@@ -53,6 +53,27 @@ pub fn parse_share_arg() -> Option<String> {
     share_arg_from(std::env::args().skip(1))
 }
 
+/// Aksi yang dijalankan instance kedua setelah named mutex ternyata sudah
+/// dipegang instance utama.
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum SecondInstanceAction {
+    /// Keluar diam-diam: autostart `--minimized` tanpa `--share` tidak boleh
+    /// memunculkan jendela.
+    Exit,
+    /// Minta instance utama menampilkan/memfokuskan jendela utama.
+    ShowWindow,
+    /// Teruskan path `--share` ke instance utama.
+    Share(String),
+}
+
+fn second_instance_action(share: Option<String>, minimized: bool) -> SecondInstanceAction {
+    match share {
+        Some(path) => SecondInstanceAction::Share(path),
+        None if minimized => SecondInstanceAction::Exit,
+        None => SecondInstanceAction::ShowWindow,
+    }
+}
+
 fn wide_null(value: &str) -> Vec<u16> {
     value.encode_utf16().chain(std::iter::once(0)).collect()
 }
@@ -81,41 +102,74 @@ pub fn share_request_path() -> PathBuf {
     std::env::temp_dir().join("kirimsu-share-request.txt")
 }
 
-fn write_share_request(path: &str) {
-    let target = share_request_path();
-    let tmp = std::env::temp_dir().join(format!(
-        "kirimsu-share-request-{}.tmp",
-        std::process::id()
-    ));
-    if fs::write(&tmp, path).is_ok() {
-        let _ = fs::remove_file(&target);
-        if fs::rename(&tmp, &target).is_err() {
-            let _ = fs::write(&target, path);
+/// Berkas sinyal yang dibuat instance kedua agar instance utama menampilkan
+/// dan memfokuskan jendela utamanya. Keberadaan berkas adalah sinyalnya.
+pub fn show_request_path() -> PathBuf {
+    std::env::temp_dir().join("kirimsu-show-request.txt")
+}
+
+/// Tulis berkas sinyal secara atomik bila memungkinkan: isi ditulis ke berkas
+/// sementara milik proses ini, lalu di-rename menimpa target.
+fn write_signal_file(target: &std::path::Path, tmp_stem: &str, content: &str) {
+    let tmp = std::env::temp_dir().join(format!("{tmp_stem}-{}.tmp", std::process::id()));
+    if fs::write(&tmp, content).is_ok() {
+        let _ = fs::remove_file(target);
+        if fs::rename(&tmp, target).is_err() {
+            let _ = fs::write(target, content);
             let _ = fs::remove_file(&tmp);
         }
     } else {
-        let _ = fs::write(&target, path);
+        let _ = fs::write(target, content);
     }
 }
 
+fn write_share_request(path: &str) {
+    write_signal_file(&share_request_path(), "kirimsu-share-request", path);
+}
+
+fn write_show_request() {
+    write_signal_file(&show_request_path(), "kirimsu-show-request", "");
+}
+
+/// Hapus berkas sinyal bila ada. true berarti sinyal ditemukan dan sudah
+/// dikonsumsi; isi berkas tidak penting.
+fn consume_signal_file(path: &std::path::Path) -> bool {
+    if !path.exists() {
+        return false;
+    }
+    let _ = fs::remove_file(path);
+    true
+}
+
+fn consume_show_request() -> bool {
+    consume_signal_file(&show_request_path())
+}
+
 /// Instance utama melanjutkan startup dan mengembalikan path `--share` awal.
-/// Instance kedua meneruskan path ke instance utama lewat file di %TEMP% lalu
-/// langsung keluar tanpa membuka jendela atau receiver baru.
+/// Instance kedua meneruskan path ke instance utama lewat file di %TEMP%,
+/// atau (tanpa `--share` dan bukan `--minimized`) meminta jendela utama
+/// ditampilkan, lalu langsung keluar tanpa membuka jendela atau receiver baru.
 pub fn claim_instance(launch_share: Option<String>) -> Option<String> {
     if acquire_single_instance_mutex() {
         launch_share
     } else {
-        if let Some(path) = launch_share {
-            write_share_request(&path);
+        match second_instance_action(launch_share, is_minimized_arg()) {
+            SecondInstanceAction::Share(path) => write_share_request(&path),
+            SecondInstanceAction::ShowWindow => write_show_request(),
+            SecondInstanceAction::Exit => {}
         }
         std::process::exit(0);
     }
 }
 
-/// Thread latar yang memantau permintaan `--share` dari instance kedua.
+/// Thread latar yang memantau permintaan dari instance kedua: `--share`
+/// (path diteruskan) dan permintaan menampilkan jendela utama.
 pub fn start_share_request_poller(app: AppHandle) {
     std::thread::spawn(move || loop {
         std::thread::sleep(Duration::from_millis(500));
+        if consume_show_request() {
+            crate::show_main_window(&app);
+        }
         let path = share_request_path();
         if !path.exists() {
             continue;
@@ -305,5 +359,45 @@ mod tests {
             Some("C:\\data\\laporan.pdf".to_string())
         );
         assert_eq!(share_arg_from(["--minimized"].map(String::from)), None);
+    }
+
+    #[test]
+    fn second_instance_share_always_wins() {
+        let share = Some("C:\\data\\laporan.pdf".to_string());
+        assert_eq!(
+            second_instance_action(share.clone(), false),
+            SecondInstanceAction::Share("C:\\data\\laporan.pdf".to_string())
+        );
+        assert_eq!(
+            second_instance_action(share, true),
+            SecondInstanceAction::Share("C:\\data\\laporan.pdf".to_string())
+        );
+    }
+
+    #[test]
+    fn second_instance_minimized_without_share_stays_silent() {
+        assert_eq!(
+            second_instance_action(None, true),
+            SecondInstanceAction::Exit
+        );
+    }
+
+    #[test]
+    fn second_instance_plain_launch_requests_window() {
+        assert_eq!(
+            second_instance_action(None, false),
+            SecondInstanceAction::ShowWindow
+        );
+    }
+
+    #[test]
+    fn consume_signal_file_removes_existing_file_once() {
+        let path =
+            std::env::temp_dir().join(format!("kirimsu-test-signal-{}.txt", std::process::id()));
+        let _ = fs::remove_file(&path);
+        assert!(!consume_signal_file(&path));
+        fs::write(&path, "").expect("tulis berkas sinyal uji");
+        assert!(consume_signal_file(&path));
+        assert!(!path.exists());
     }
 }

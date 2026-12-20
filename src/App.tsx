@@ -108,11 +108,16 @@ function toChatStatus(status: string): ChatTargetStatus {
 }
 
 /* ---------- Ruang kirim tersimpan ----------
-   Bertahan saat activity/WebView dibuat ulang dan saat proses dibunuh
-   sistem; berakhir hanya bila pengguna keluar eksplisit atau menutup
-   aplikasi (task dihapus dari Recents). */
+   Bertahan saat jendela disembunyikan ke tray dan saat activity/WebView
+   dibuat ulang dalam proses yang sama (sessionStorage ikut bertahan),
+   tetapi berakhir saat proses aplikasi benar-benar berhenti: penanda
+   hidup di sessionStorage hilang, sehingga cold start berikutnya tidak
+   memulihkan ruang lama. Ruang juga berakhir bila pengguna keluar
+   eksplisit atau menutup aplikasi (task dihapus dari Recents). */
 
 const ROOM_STORAGE_KEY = "kirimsu.room.v1";
+/** Penanda sesi hidup: ada hanya selama proses aplikasi masih berjalan. */
+const ROOM_ALIVE_KEY = "kirimsu.room.alive.v1";
 
 interface SavedRoom {
   step: 1 | 2;
@@ -146,17 +151,38 @@ function readSavedRoom(): SavedRoom | null {
   }
 }
 
+function isRoomAlive(): boolean {
+  try {
+    return window.sessionStorage.getItem(ROOM_ALIVE_KEY) === "1";
+  } catch {
+    // sessionStorage diblokir: anggap sesi hidup agar tidak menghapus room
+    // hanya karena penanda tidak bisa dibaca.
+    return true;
+  }
+}
+
 function writeSavedRoom(room: SavedRoom) {
   try {
     window.localStorage.setItem(ROOM_STORAGE_KEY, JSON.stringify(room));
   } catch {
     /* Penyimpanan penuh/diblokir: ruang kirim tetap berjalan tanpa restore. */
   }
+  try {
+    // Sesi hidup selama proses ini berjalan; hilang saat aplikasi ditutup.
+    window.sessionStorage.setItem(ROOM_ALIVE_KEY, "1");
+  } catch {
+    /* sessionStorage diblokir: restore setelah reload tidak dijamin. */
+  }
 }
 
 function clearSavedRoom() {
   try {
     window.localStorage.removeItem(ROOM_STORAGE_KEY);
+  } catch {
+    /* Abaikan. */
+  }
+  try {
+    window.sessionStorage.removeItem(ROOM_ALIVE_KEY);
   } catch {
     /* Abaikan. */
   }
@@ -272,6 +298,13 @@ export default function App() {
 
     const saved = readSavedRoom();
     if (!saved) {
+      setRoomReady(true);
+      return;
+    }
+    if (!isRoomAlive()) {
+      // Cold start setelah proses aplikasi benar-benar berakhir (quit):
+      // sessionStorage kosong, jadi sesi ruang kirim lama tidak dipulihkan.
+      clearSavedRoom();
       setRoomReady(true);
       return;
     }

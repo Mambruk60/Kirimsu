@@ -124,6 +124,7 @@ pub(crate) fn show_main_window(app: &AppHandle) {
     #[cfg(desktop)]
     if let Some(window) = app.get_webview_window("main") {
         let _ = window.unminimize();
+        let _ = window.set_skip_taskbar(false);
         let _ = window.show();
         let _ = window.set_focus();
     }
@@ -436,6 +437,8 @@ pub fn run() {
 
                 if desktop::is_minimized_arg() {
                     if let Some(window) = app.get_webview_window("main") {
+                        // Sembunyikan ke tray tanpa meninggalkan item taskbar.
+                        let _ = window.set_skip_taskbar(true);
                         let _ = window.hide();
                     }
                 }
@@ -452,6 +455,8 @@ pub fn run() {
                         // aplikasi memang sedang keluar dari menu "Keluar".
                         if !desktop::EXITING.load(std::sync::atomic::Ordering::SeqCst) {
                             api.prevent_close();
+                            // Sembunyikan ke tray tanpa meninggalkan item taskbar.
+                            let _ = window.set_skip_taskbar(true);
                             let _ = window.hide();
                         }
                     }
