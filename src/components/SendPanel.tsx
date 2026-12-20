@@ -200,11 +200,32 @@ const TARGET_LABEL: Record<string, string> = {
   failed: "Gagal",
 };
 
-function FileMessage({ message }: { message: ChatMessage }) {
+function FileMessage({
+  message,
+  onCancelTransfer,
+}: {
+  message: ChatMessage;
+  onCancelTransfer?: (id: string) => void;
+}) {
   const [expanded, setExpanded] = useState(false);
+  const [cancelling, setCancelling] = useState(false);
   const summary = messageSummary(message);
   const finished = summary.state !== "sending";
   const incoming = message.direction === "in";
+  const activeTransferIds = message.targets
+    .filter(
+      (target) =>
+        !!target.transferId &&
+        target.status !== "done" &&
+        target.status !== "failed",
+    )
+    .map((target) => target.transferId as string);
+  const cancelKey = activeTransferIds.join("|");
+  const canCancel = !finished && activeTransferIds.length > 0 && !!onCancelTransfer;
+
+  useEffect(() => {
+    setCancelling(false);
+  }, [cancelKey]);
 
   return (
     <div
@@ -248,6 +269,26 @@ function FileMessage({ message }: { message: ChatMessage }) {
               {timeLabel(message.createdAt)}
             </p>
           </div>
+          {canCancel ? (
+            <button
+              type="button"
+              onClick={() => {
+                if (cancelling) return;
+                setCancelling(true);
+                activeTransferIds.forEach((id) => onCancelTransfer?.(id));
+              }}
+              disabled={cancelling}
+              aria-label={`Batalkan ${incoming ? "penerimaan" : "pengiriman"} ${message.fileName ?? "berkas"}`}
+              title="Batalkan"
+              className={`grid h-9 w-9 shrink-0 place-items-center rounded-full transition disabled:opacity-50 ${
+                incoming
+                  ? "text-ink/45 hover:bg-clay-50 hover:text-clay-700"
+                  : "text-white/75 hover:bg-white/15 hover:text-white"
+              }`}
+            >
+              <XIcon className="h-4 w-4" />
+            </button>
+          ) : null}
         </div>
 
         <div
@@ -380,6 +421,8 @@ export interface SendPanelProps {
   onUpdateGroup: (name: string, avatar: number) => Promise<void>;
   onRespondGroupJoin: (requestId: string, accept: boolean) => Promise<void>;
   onJoinGroup: (group: GroupAnnounce) => Promise<void>;
+  /** Batalkan transfer aktif per berkas (ikon X di bubble ruang kirim). */
+  onCancelTransfer?: (id: string) => void;
   onError: (message: string) => void;
 }
 
@@ -412,6 +455,7 @@ export function SendPanel({
   onUpdateGroup,
   onRespondGroupJoin,
   onJoinGroup,
+  onCancelTransfer,
   onError,
 }: SendPanelProps) {
   const [dragging, setDragging] = useState(false);
@@ -966,7 +1010,11 @@ export function SendPanel({
           message.kind === "system" ? (
             <SystemMessage key={message.id} message={message} />
           ) : (
-            <FileMessage key={message.id} message={message} />
+            <FileMessage
+              key={message.id}
+              message={message}
+              onCancelTransfer={onCancelTransfer}
+            />
           ),
         )}
 

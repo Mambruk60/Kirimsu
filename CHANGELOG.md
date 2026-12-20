@@ -36,7 +36,7 @@ Semua perubahan penting Kirimsu dicatat di sini.
 
 ### Lintas platform
 
-- Dock progres transfer mengambang di tepi kanan; dapat digeser ke kanan untuk membuka daftar transfer berjalan dan dibatalkan per berkas.
+- Setiap berkas yang sedang dikirim/diterima di ruang kirim punya tombol batal berupa ikon X di bubble berkas; pengguna dapat membatalkan transfer per berkas tanpa panel mengambang.
 - Versi aplikasi dinaikkan ke 0.2.0.
 
 ## [0.1.0] — 2026-12-18

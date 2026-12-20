@@ -65,7 +65,6 @@ import { HistoryPanel } from "./components/HistoryPanel";
 import { SettingsPanel } from "./components/SettingsPanel";
 import { SplashScreen } from "./components/SplashScreen";
 import { OnboardingProfile } from "./components/OnboardingProfile";
-import { TransferDock } from "./components/TransferDock";
 import { UpdateBanner } from "./components/UpdateBanner";
 import { XIcon } from "./components/icons";
 import {
@@ -1865,6 +1864,9 @@ export default function App() {
               onUpdateGroup={handleUpdateGroup}
               onRespondGroupJoin={handleRespondGroupJoin}
               onJoinGroup={handleJoinGroup}
+              onCancelTransfer={(id) => {
+                void handleCancelTransfer(id);
+              }}
               onError={showError}
             />
           </div>
@@ -1918,13 +1920,6 @@ export default function App() {
       </main>
 
       <MobileBottomNav activeTab={tab} onChange={setTab} />
-
-      <TransferDock
-        transfers={transfers}
-        onCancel={(id) => {
-          void handleCancelTransfer(id);
-        }}
-      />
     </div>
   );
 }

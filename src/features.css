@@ -1,5 +1,4 @@
-/* Animasi & gaya fitur v0.2.0: splash, onboarding, banner pembaruan,
-   dan TransferDock. */
+/* Animasi & gaya fitur v0.2.0: splash, onboarding, banner pembaruan. */
 
 /* ---------- Splash: hanya logo beranimasi ---------- */
 
@@ -69,139 +68,11 @@
   }
 }
 
-/* ---------- TransferDock ---------- */
-
-.transfer-dock {
-  position: fixed;
-  right: 0;
-  top: 50%;
-  z-index: 45;
-  display: flex;
-  justify-content: flex-end;
-  max-width: min(92vw, 22rem);
-  transform: translateY(-50%);
-  pointer-events: none;
-}
-
-.transfer-dock > * {
-  pointer-events: auto;
-}
-
-.transfer-dock__pill {
-  position: relative;
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  width: min(62vw, 15rem);
-  padding: 0.6rem 0.85rem 0.7rem 0.7rem;
-  overflow: hidden;
-  appearance: none;
-  border: 1px solid #bcd9ff;
-  border-right: 0;
-  border-radius: 9999px 0 0 9999px;
-  background-color: #ffffff;
-  box-shadow: 0 12px 32px rgba(31, 99, 190, 0.18);
-  color: #223140;
-  text-align: left;
-  cursor: pointer;
-  touch-action: pan-y;
-  transition:
-    transform 120ms ease,
-    box-shadow 160ms ease;
-  animation: dock-pill-in 260ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
-}
-
-.transfer-dock__pill:hover {
-  box-shadow: 0 14px 36px rgba(31, 99, 190, 0.24);
-}
-
-.transfer-dock__pill:focus-visible {
-  outline: 2px solid #2073d8;
-  outline-offset: 2px;
-}
-
-@keyframes dock-pill-in {
-  from {
-    opacity: 0;
-    transform: translateX(24px);
-  }
-  to {
-    opacity: 1;
-    transform: translateX(0);
-  }
-}
-
-.transfer-dock__grip {
-  width: 0.3rem;
-  height: 1.55rem;
-  flex: none;
-  border-radius: 9999px;
-  background-color: #bcd9ff;
-}
-
-.transfer-dock__bar {
-  position: absolute;
-  right: 0;
-  bottom: 0;
-  left: 0;
-  height: 3px;
-  background-color: #e2f0ff;
-  pointer-events: none;
-}
-
-.transfer-dock__bar > span {
-  display: block;
-  height: 100%;
-  border-radius: 9999px;
-  background: linear-gradient(90deg, #5ba3f0, #2073d8);
-  transition: width 300ms ease;
-}
-
-.transfer-dock__panel {
-  display: flex;
-  flex-direction: column;
-  width: min(88vw, 21rem);
-  max-height: min(52dvh, 22rem);
-  padding: 0.75rem 0 0.75rem 0.75rem;
-  border: 1px solid #bcd9ff;
-  border-right: 0;
-  border-radius: 1.35rem 0 0 1.35rem;
-  background-color: #ffffff;
-  box-shadow: 0 14px 40px rgba(31, 99, 190, 0.2);
-  touch-action: pan-y;
-  animation: dock-panel-in 260ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
-}
-
-@keyframes dock-panel-in {
-  from {
-    opacity: 0;
-    transform: translateX(28px);
-  }
-  to {
-    opacity: 1;
-    transform: translateX(0);
-  }
-}
-
-.transfer-dock__list {
-  min-height: 0;
-  max-height: calc(min(52dvh, 22rem) - 3.25rem);
-  overflow-y: auto;
-  overscroll-behavior: contain;
-}
-
 @media (prefers-reduced-motion: reduce) {
   .splash-logo,
   .onboarding-card-in,
   .avatar-picker-in,
-  .update-banner,
-  .transfer-dock__pill,
-  .transfer-dock__panel {
+  .update-banner {
     animation: none;
-  }
-
-  .transfer-dock__pill,
-  .transfer-dock__bar > span {
-    transition: none;
   }
 }

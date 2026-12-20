@@ -59,7 +59,7 @@ Checksum SHA-256 untuk semua paket: [SHA256SUMS.txt](https://github.com/Mambruk6
 - **Radar perangkat di sekitar** — temukan Kirimsu lain di LAN lewat UDP, tanpa server pusat; avatar beranimasi saat memindai.
 - **Tanpa pairing** — pilih perangkat tujuan, pilih berkas, kirim.
 - **Grup kirim** — kirim satu berkas ke beberapa perangkat sekaligus, hingga 32 anggota.
-- **Riwayat transfer** — catatan pengiriman dan penerimaan tersimpan lokal; ikon berbeda per tipe berkas, bisa dibuka atau dipantau dari dock progres mengambang.
+- **Riwayat transfer** — catatan pengiriman dan penerimaan tersimpan lokal; ikon berbeda per tipe berkas dan bisa dibuka dari riwayat.
 - **Berbagi dari aplikasi lain** — Kirimsu muncul di share sheet Android dan menu kanan Explorer Windows (`Kirim dengan Kirimsu`) dan langsung masuk mode pindai.
 - **Windows & Android** — kedua platform dapat saling mengirim berkas; berkas diterima muncul di Galeri/Files Android dan tersimpan di `Downloads\Kirimsu` pada Windows.
 - **Berjalan di latar belakang (Windows)** — tray icon dengan menu Selalu Terima, Riwayat, buka aplikasi, keluar, serta auto-start saat Windows menyala.

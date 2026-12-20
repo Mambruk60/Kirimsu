@@ -10,7 +10,7 @@ Kirimsu adalah aplikasi Tauri v2 dengan frontend React 19 dan backend Rust.
 
 | Lapisan | Tanggung jawab |
 | --- | --- |
-| Frontend (`src/`) | Tiga tab — Kirim, Riwayat, Pengaturan — radar perangkat, pemilih berkas, ruang kirim, riwayat, profil, onboarding, splash logo, dock progres transfer, banner pembaruan, dan popup riwayat. |
+| Frontend (`src/`) | Tiga tab — Kirim, Riwayat, Pengaturan — radar perangkat, pemilih berkas, ruang kirim, riwayat, profil, onboarding, splash logo, banner pembaruan, dan popup riwayat. |
 | Backend (`src-tauri/src/`) | SQLite lokal, penemuan perangkat UDP, server penerima dan pengiriman TCP, grup kirim, event ke webview, integrasi tray/auto-start/context menu Windows, serta pemeriksa pembaruan GitHub Releases. |
 | Shell Tauri | Jendela desktop, jendela popup riwayat, dialog berkas, opener, dan Android foreground service. |
 
@@ -145,7 +145,7 @@ kirimsu/
 │  ├─ main.tsx, App.tsx     # Titik masuk, popup riwayat, dan layout tab
 │  ├─ api.ts, types.ts      # Kontrak Tauri (invoke + event)
 │  └─ components/           # Kirim, Riwayat, Pengaturan, radar, UI, splash,
-│                           # onboarding, dock progres, banner pembaruan
+│                           # onboarding, banner pembaruan
 └─ src-tauri/
    ├─ tauri.conf.json       # Konfigurasi Tauri, CSP, bundle
    ├─ capabilities/         # Izin plugin Tauri (main + history-popup)
