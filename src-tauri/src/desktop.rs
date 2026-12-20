@@ -1,5 +1,5 @@
 //! Integrasi desktop Windows: tray, close-to-tray, auto-start, single
-//! instance + argumen `--share`, dan menu konteks Explorer.
+//! instance + sinyal `--share`/tampilkan jendela, dan menu konteks Explorer.
 //! Seluruh modul ini hanya dikompilasi di Windows.
 
 use crate::commands;
