@@ -10,9 +10,9 @@ Kirimsu adalah aplikasi Tauri v2 dengan frontend React 19 dan backend Rust.
 
 | Lapisan | Tanggung jawab |
 | --- | --- |
-| Frontend (`src/`) | Tiga tab — Kirim, Riwayat, Pengaturan — radar perangkat, pemilih berkas, ruang kirim, riwayat, profil, dan pengaturan penyimpanan. |
-| Backend (`src-tauri/src/`) | SQLite lokal, penemuan perangkat UDP, server penerima dan pengiriman TCP, grup kirim, serta event ke webview. |
-| Shell Tauri | Jendela desktop, dialog berkas, opener, dan Android foreground service. |
+| Frontend (`src/`) | Tiga tab — Kirim, Riwayat, Pengaturan — radar perangkat, pemilih berkas, ruang kirim, riwayat, profil, onboarding, splash logo, dock progres transfer, banner pembaruan, dan popup riwayat. |
+| Backend (`src-tauri/src/`) | SQLite lokal, penemuan perangkat UDP, server penerima dan pengiriman TCP, grup kirim, event ke webview, integrasi tray/auto-start/context menu Windows, serta pemeriksa pembaruan GitHub Releases. |
+| Shell Tauri | Jendela desktop, jendela popup riwayat, dialog berkas, opener, dan Android foreground service. |
 
 Frontend tidak memuat sumber daya dari luar (tanpa CDN, webfont, atau gambar eksternal).
 Seluruh aset dibundel di dalam aplikasi.
@@ -25,13 +25,17 @@ Seluruh aset dibundel di dalam aplikasi.
 | Windows portable | `<folder exe>\data\` (aktif bila ada `portable.txt` di samping exe) |
 | Android | Direktori data privat aplikasi |
 
+Berkas yang diterima secara bawaan disimpan di `Downloads\Kirimsu\` (Windows) dan
+`Download/Kirimsu` (Android, dengan fallback ke penyimpanan app-specific bila izin
+belum diberikan). Data Android lama ikut dimigrasikan best-effort.
+
 Basis data selalu bernama `shareit-lite.db` dan berisi tabel `config`,
 `trusted_devices`, dan `transfers`. Tidak ada server, analitik, atau pengiriman data
 ke pihak ketiga.
 
 ## Command Tauri
 
-Ada **31 command** yang terdaftar di `src-tauri/src/lib.rs`.
+Ada **37 command** yang terdaftar di `src-tauri/src/lib.rs`.
 
 | Kelompok | Command |
 | --- | --- |
@@ -40,9 +44,11 @@ Ada **31 command** yang terdaftar di `src-tauri/src/lib.rs`.
 | Penemuan dan penerima | `start_discovery`, `stop_discovery`, `probe_peer`, `refresh_discovery`, `start_receiver`, `stop_receiver`, `get_receiver_port`, `ping_peer` |
 | Transfer | `send_file`, `cache_file_bytes`, `cancel_transfer`, `list_transfers`, `clear_transfers`, `reveal_in_explorer`, `ensure_save_dir` |
 | Grup kirim | `get_group`, `create_group`, `update_group`, `close_group`, `add_group_member`, `remove_group_member`, `list_group_join_requests`, `respond_group_join`, `request_group_join` |
+| Desktop dan pembaruan | `open_history_popup`, `close_history_popup`, `open_main_window`, `take_launch_share`, `check_for_update`, `install_update` |
 
 Peristiwa backend ke UI (Tauri Events): `peer-found`, `group-found`,
-`group-join-request`, `transfer-progress`, `transfer-received`.
+`group-join-request`, `transfer-progress`, `transfer-received`, `share-request`
+(path dari context menu Windows), dan `always-receive-changed`.
 
 ## Penemuan dan transfer
 
@@ -62,15 +68,40 @@ Peristiwa backend ke UI (Tauri Events): `peer-found`, `group-found`,
 ## Android
 
 - `minSdk 24` (Android 7.0), `targetSdk 37`.
+- Izin runtime diminta otomatis sekali pada peluncuran pertama: `NEARBY_WIFI_DEVICES`,
+  `POST_NOTIFICATIONS`, `ACCESS_LOCAL_NETWORK` (Android 17+), akses semua file, dan
+  izin pemasangan aplikasi dari sumber ini. Tombol izin manual di Pengaturan dihapus.
 - Foreground service `KirimsuService` memakai channel notifikasi
   `IMPORTANCE_MIN`; notifikasi tetap terlihat di daftar notifikasi sunyi dan
   chip ikon kecil di status bar adalah bawaan Android 12+.
 - Service tetap hidup setelah aplikasi dihapus dari Recents
   (`stopWithTask=false`). WifiLock dan WakeLock ditahan selama transfer aktif.
-- Tombol "Tampilkan di Explorer" diganti pesan lokasi folder data karena file
-  manager OS tidak tersedia untuk direktori privat aplikasi.
-- Notifikasi di dalam aplikasi muncul sebagai toast overlay kecil yang tidak
-  menggeser layout halaman.
+- Kirimsu terdaftar sebagai target share sheet (`ACTION_SEND`/`ACTION_SEND_MULTIPLE`);
+  berkas dari aplikasi lain disalin ke cache lalu diteruskan ke frontend untuk
+  langsung masuk mode pindai.
+- Berkas yang diterima di-scan lewat `MediaScannerConnection` agar muncul di
+  Galeri/Files. APK yang diterima dibuka dengan FileProvider dan MIME installer.
+- Ikon bagikan di header membagikan APK aplikasi (via FileProvider).
+- Tidak ada toast overlay di dalam aplikasi; kegagalan penting tampil sebagai
+  banner inline di konten.
+
+## Desktop Windows
+
+- **Tray**: menu `Buka Kirimsu`, `Selalu Terima`, `Riwayat`, dan `Keluar`; klik kiri
+  membuka jendela utama. Menutup jendela utama menyembunyikannya ke tray.
+- **Selalu Terima**: toggle tray menyimpan `receiveEnabled` dan menyalakan/mematikan
+  server penerima; saat aktif receiver juga dinyalakan otomatis ketika startup.
+- **Auto-start**: build rilis mendaftarkan `HKCU\...\Run\Kirimsu` dengan argumen
+  `--minimized`; aplikasi mulai tersembunyi di tray setelah Windows menyala.
+- **Context menu Explorer**: `Kirim dengan Kirimsu` pada berkas/folder menjalankan
+  `--share "%1"`. Single-instance mutex meneruskan path ke instance utama lewat
+  `%TEMP%\kirimsu-share-request.txt`, lalu frontend masuk ke mode pindai.
+- **Popup riwayat**: jendela `history-popup` (390×560) dibuka dari tray, memuat
+  `index.html?popup=history`, dengan tombol kembali ke aplikasi utama dan tutup.
+- **Pembaruan**: `check_for_update` memeriksa GitHub Releases lewat `curl` dan
+  membandingkan versi numerik; `install_update` mengunduh installer resmi ke folder
+  temp lalu menjalankannya senyap (`/S`) dan keluar. Di luar Windows hanya tautan
+  rilis yang dibuka.
 
 ## Keamanan frontend
 
@@ -109,16 +140,20 @@ kirimsu/
 ├─ docs/                    # Arsitektur dan panduan build
 ├─ landing/                 # Landing page statis (tanpa dependensi)
 ├─ src/                     # Frontend React
-│  ├─ main.tsx, App.tsx     # Titik masuk dan layout tab
+│  ├─ main.tsx, App.tsx     # Titik masuk, popup riwayat, dan layout tab
 │  ├─ api.ts, types.ts      # Kontrak Tauri (invoke + event)
-│  └─ components/           # Kirim, Riwayat, Pengaturan, radar, UI
+│  └─ components/           # Kirim, Riwayat, Pengaturan, radar, UI, splash,
+│                           # onboarding, dock progres, banner pembaruan
 └─ src-tauri/
    ├─ tauri.conf.json       # Konfigurasi Tauri, CSP, bundle
-   ├─ capabilities/         # Izin plugin Tauri
+   ├─ capabilities/         # Izin plugin Tauri (main + history-popup)
    ├─ icons/                # Ikon aplikasi
+   ├─ gen/android/          # Proyek Android kustom (source saja; build dll. diabaikan)
    └─ src/
       ├─ lib.rs, main.rs    # Bootstrap dan registrasi command
       ├─ commands.rs        # Implementasi Tauri Command
+      ├─ desktop.rs         # Tray, auto-start, single instance, context menu (Windows)
+      ├─ update.rs          # Cek & pasang pembaruan GitHub Releases
       ├─ state.rs, db.rs    # State aplikasi dan SQLite
       ├─ discovery.rs       # Penemuan perangkat dan grup (UDP)
       └─ transfer.rs        # Kirim/terima berkas (TCP)

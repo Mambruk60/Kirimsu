@@ -56,13 +56,16 @@ Checksum SHA-256 untuk semua paket: [SHA256SUMS.txt](https://github.com/Mambruk6
 
 ## Fitur
 
-- **Radar perangkat di sekitar** — temukan Kirimsu lain di LAN lewat UDP, tanpa server pusat.
+- **Radar perangkat di sekitar** — temukan Kirimsu lain di LAN lewat UDP, tanpa server pusat; avatar beranimasi saat memindai.
 - **Tanpa pairing** — pilih perangkat tujuan, pilih berkas, kirim.
 - **Grup kirim** — kirim satu berkas ke beberapa perangkat sekaligus, hingga 32 anggota.
-- **Riwayat transfer** — catatan pengiriman dan penerimaan tersimpan lokal.
-- **Windows dan Android** — kedua platform dapat saling mengirim berkas.
+- **Riwayat transfer** — catatan pengiriman dan penerimaan tersimpan lokal; ikon berbeda per tipe berkas, bisa dibuka atau dipantau dari dock progres mengambang.
+- **Berbagi dari aplikasi lain** — Kirimsu muncul di share sheet Android dan menu kanan Explorer Windows (`Kirim dengan Kirimsu`) dan langsung masuk mode pindai.
+- **Windows & Android** — kedua platform dapat saling mengirim berkas; berkas diterima muncul di Galeri/Files Android dan tersimpan di `Downloads\Kirimsu` pada Windows.
+- **Berjalan di latar belakang (Windows)** — tray icon dengan menu Selalu Terima, Riwayat, buka aplikasi, keluar, serta auto-start saat Windows menyala.
+- **Pembaruan otomatis** — cek rilis GitHub terbaru saat aplikasi dibuka, dengan tombol perbarui satu klik di Windows.
 - **Offline-first** — tanpa internet, tanpa akun, tanpa cloud, tanpa telemetri.
-- **Data lokal** — pengaturan, riwayat, dan berkas diterima tersimpan di perangkat pengguna.
+- **Profil ringkas** — onboarding nama & avatar saat pertama kali, avatar dapat diganti lewat popup di Pengaturan.
 
 ## Cara kerja
 
@@ -77,6 +80,7 @@ Kirimsu tidak mengirim data ke server mana pun. Tidak ada analitik, iklan, atau 
 - Windows: `%APPDATA%\com.kirimsu.app\`
 - Windows portable: `<folder exe>\data\`
 - Android: direktori data privat aplikasi
+- Berkas diterima: `Downloads\Kirimsu\` (Windows) atau `Download/Kirimsu` (Android)
 
 Berkas hanya berpindah langsung antar perangkat di jaringan lokal yang dipilih pengguna.
 

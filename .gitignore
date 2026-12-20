@@ -1,7 +1,13 @@
 node_modules/
 dist/
 src-tauri/target/
-src-tauri/gen/
+# Proyek Android kustom ikut di-commit agar build bisa direproduksi dan
+# diperbarui; artefak generated/build tetap diabaikan oleh .gitignore
+# bertingkat di dalam gen/android. Folder gen lain (schemas, dll.) diabaikan.
+src-tauri/gen/*
+!src-tauri/gen/android/
+src-tauri/gen/android/.kotlin/
+src-tauri/gen/android/.idea/
 *.log
 .DS_Store
 

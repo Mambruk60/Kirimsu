@@ -1,7 +1,16 @@
 import { useRef } from "react";
 import type { PeerInfo } from "../../types";
-import { Avatar } from "../Avatar";
+import { Avatar, avatarMotionClass } from "../Avatar";
 import { CheckIcon } from "../icons";
+
+/** Hash stabil dari id peer untuk mengatur delay animasi agar tidak serempak. */
+function peerMotionDelayMs(id: string) {
+  let hash = 0;
+  for (let i = 0; i < id.length; i += 1) {
+    hash = (hash * 33 + id.charCodeAt(i)) % 2400;
+  }
+  return hash;
+}
 
 /**
  * Radar perangkat: lingkaran bergaris dengan sapuan berputar dan gelembung
@@ -75,7 +84,11 @@ export function Radar({
   }
 
   return (
-    <div className="relative mx-auto aspect-square w-full max-w-[320px] select-none md:max-w-[400px]">
+    <div
+      className={`relative mx-auto aspect-square w-full max-w-[320px] select-none md:max-w-[400px] ${
+        scanning ? "radar-scanning" : ""
+      }`}
+    >
       {/* Cincin radar */}
       <div className="absolute inset-0 rounded-full border border-sage-200 bg-sage-50/60" />
       <div className="absolute inset-[15%] rounded-full border border-sage-200/80" />
@@ -102,7 +115,11 @@ export function Radar({
       {/* Perangkat ini tepat di pusat: label diposisikan absolut di
           bawah avatar agar tidak menggeser avatar dari cincin tengah. */}
       <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2">
-        <Avatar variant={ownAvatar} className="block h-11 w-11" />
+        <Avatar
+          variant={ownAvatar}
+          className={`block h-11 w-11 ${avatarMotionClass(ownAvatar)} radar-avatar radar-avatar-own`}
+          style={{ animationDelay: "-900ms" }}
+        />
         <span className="absolute top-full left-1/2 mt-1 -translate-x-1/2 rounded-full bg-white/90 px-2 py-0.5 text-[10px] font-bold whitespace-nowrap text-sage-800 shadow-sm">
           Anda
         </span>
@@ -137,11 +154,16 @@ export function Radar({
             style={position}
           >
             <span
-              className={`relative grid place-items-center rounded-full p-0.5 transition ${
+              className={`relative grid place-items-center rounded-full p-0.5 transition ${avatarMotionClass(
+                peer.avatar,
+              )} radar-avatar ${
                 selected
                   ? "bg-sage-600 shadow-lift"
                   : "bg-white/80 shadow-soft"
               }`}
+              style={{
+                animationDelay: `-${peerMotionDelayMs(peer.id)}ms`,
+              }}
             >
               <Avatar variant={peer.avatar} className="h-9 w-9" />
               {selected ? (

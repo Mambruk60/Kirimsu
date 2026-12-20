@@ -13,6 +13,8 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
+#[cfg(desktop)]
+use tauri::Manager;
 use tauri::{AppHandle, State};
 use uuid::Uuid;
 
@@ -42,6 +44,7 @@ pub fn get_config(state: State<'_, Arc<AppState>>) -> Result<Config, String> {
 
 #[tauri::command]
 pub fn save_config(
+    app: AppHandle,
     state: State<'_, Arc<AppState>>,
     config: Config,
 ) -> Result<Config, String> {
@@ -68,6 +71,7 @@ pub fn save_config(
     }
 
     app_state.replace_config(normalized.clone())?;
+    crate::sync_tray_always_receive(&app, normalized.receive_enabled);
     Ok(normalized)
 }
 
@@ -190,6 +194,111 @@ pub fn stop_receiver(state: State<'_, Arc<AppState>>) -> Result<(), String> {
 #[tauri::command]
 pub fn get_receiver_port(state: State<'_, Arc<AppState>>) -> Result<u16, String> {
     shared(&state).receiver_port_value()
+}
+
+/// Nyalakan/matikan penerima sekaligus simpan preferensi "Selalu Terima".
+/// Dipakai oleh menu tray agar perilakunya sama dengan command start/stop
+/// receiver dari frontend. Mengembalikan konfigurasi yang sudah tersimpan.
+pub fn apply_always_receive(
+    app: &AppHandle,
+    state: &Arc<AppState>,
+    enabled: bool,
+) -> Result<Config, String> {
+    if enabled {
+        transfer::start_receiver(app.clone(), Arc::clone(state))?;
+    } else {
+        transfer::stop_receiver(state)?;
+    }
+
+    let mut config = state.config_snapshot()?;
+    config.receive_enabled = enabled;
+    {
+        let conn = state
+            .db
+            .lock()
+            .map_err(|_| "Basis data sedang terkunci, coba lagi.".to_string())?;
+        db::save_config(&conn, &config)?;
+    }
+    state.replace_config(config.clone())?;
+    crate::sync_tray_always_receive(app, enabled);
+    Ok(config)
+}
+
+const HISTORY_POPUP_LABEL: &str = "history-popup";
+
+/// Buka jendela popup riwayat (atau fokuskan bila sudah terbuka).
+#[tauri::command]
+#[allow(unreachable_code)]
+pub fn open_history_popup(app: AppHandle) -> Result<(), String> {
+    #[cfg(desktop)]
+    {
+        use tauri::{WebviewUrl, WebviewWindowBuilder};
+
+        if let Some(window) = app.get_webview_window(HISTORY_POPUP_LABEL) {
+            let _ = window.unminimize();
+            let _ = window.show();
+            let _ = window.set_focus();
+            return Ok(());
+        }
+
+        WebviewWindowBuilder::new(
+            &app,
+            HISTORY_POPUP_LABEL,
+            WebviewUrl::App("index.html?popup=history".into()),
+        )
+        .initialization_script("window.__kirimsuPopup = 'history';")
+        .title("Riwayat Kirimsu")
+        .inner_size(390.0, 560.0)
+        .resizable(false)
+        .always_on_top(true)
+        .decorations(false)
+        .center()
+        .build()
+        .map_err(|err| format!("Gagal membuka jendela riwayat: {err}"))?;
+        return Ok(());
+    }
+    #[cfg(not(desktop))]
+    {
+        let _ = app;
+        Err("Jendela riwayat hanya tersedia di desktop.".to_string())
+    }
+}
+
+#[tauri::command]
+pub fn close_history_popup(app: AppHandle) -> Result<(), String> {
+    #[cfg(desktop)]
+    if let Some(window) = app.get_webview_window(HISTORY_POPUP_LABEL) {
+        window
+            .close()
+            .map_err(|err| format!("Gagal menutup jendela riwayat: {err}"))?;
+    }
+    let _ = &app;
+    Ok(())
+}
+
+#[tauri::command]
+pub fn open_main_window(app: AppHandle) -> Result<(), String> {
+    crate::show_main_window(&app);
+    Ok(())
+}
+
+/// Ambil path dari `--share` saat instance utama pertama kali diluncurkan.
+#[tauri::command]
+pub fn take_launch_share(state: State<'_, Arc<AppState>>) -> Result<Option<String>, String> {
+    #[cfg(target_os = "windows")]
+    {
+        let app_state = shared(&state);
+        let mut guard = app_state
+            .launch_share
+            .lock()
+            .map_err(|_| "Data permintaan berbagi sedang terkunci, coba lagi.".to_string())?;
+        Ok(guard.take())
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        let _ = &state;
+        Ok(None)
+    }
 }
 
 /// PING ringan antar perangkat: hubungkan ke port penerima peer, kirim

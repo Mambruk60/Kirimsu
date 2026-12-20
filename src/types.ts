@@ -140,6 +140,15 @@ export interface TransferProgressEvent {
   status: string;
 }
 
+export interface UpdateInfo {
+  available: boolean;
+  currentVersion: string;
+  latestVersion: string;
+  downloadUrl: string;
+  releaseUrl: string;
+  notes?: string | null;
+}
+
 /**
  * Jembatan Android yang disediakan MainActivity.kt lewat JavascriptInterface.
  * Hanya ada di Android; di desktop/web bernilai undefined sehingga pemanggil
@@ -176,6 +185,12 @@ export interface ShareItAndroidBridge {
    * mengaktifkan manual di pengaturan (akses semua file / pengaturan aplikasi).
    */
   requestPermissionsAgain?(): string;
+  /** Daftarkan berkas hasil terima ke MediaStore agar terlihat di Galeri/Files. */
+  scanFile?(path: string): void;
+  /** Ambil berkas yang dibagikan lewat share sheet (JSON array path). */
+  takeSharedFiles?(): string;
+  /** Bagikan APK aplikasi ini; "ok" bila berhasil, "error:..." bila gagal. */
+  shareAppApk?(): string;
 }
 
 declare global {
@@ -183,5 +198,9 @@ declare global {
     ShareItAndroid?: ShareItAndroidBridge;
     /** Callback hasil copyToCacheAsync dari bridge Kotlin (dipasang frontend). */
     __kirimsuCopyResult?: (callbackId: string, path: string | null) => void;
+    /** Callback dari bridge Kotlin saat ada berkas dibagikan ke aplikasi. */
+    __kirimsuOnSharedFiles?: () => void;
+    /** Penanda jendela popup yang disuntikkan Tauri (mis. "history"). */
+    __kirimsuPopup?: string;
   }
 }

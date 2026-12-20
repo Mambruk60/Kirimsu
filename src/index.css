@@ -133,3 +133,120 @@
     transform: translateY(6px) scale(0.98);
   }
 }
+
+/* Animasi avatar radar per varian saat memindai:
+   1 Tenang mengambang pelan, 2 Ceria memantul kecil, 3 Ramah goyang halus,
+   4 Kantuk naik-turun lambat, 5 Penasaran denyut/orbit kecil. */
+.avatar-motion-1 {
+  --radar-motion-duration: 4.6s;
+  animation: radar-calm var(--radar-motion-duration) ease-in-out infinite;
+}
+
+.avatar-motion-2 {
+  --radar-motion-duration: 1.9s;
+  animation: radar-cheer var(--radar-motion-duration) ease-in-out infinite;
+}
+
+.avatar-motion-3 {
+  --radar-motion-duration: 3.4s;
+  animation: radar-friendly var(--radar-motion-duration) ease-in-out infinite;
+}
+
+.avatar-motion-4 {
+  --radar-motion-duration: 6.2s;
+  animation: radar-sleepy var(--radar-motion-duration) ease-in-out infinite;
+}
+
+.avatar-motion-5 {
+  --radar-motion-duration: 2.7s;
+  animation: radar-curious var(--radar-motion-duration) ease-in-out infinite;
+}
+
+.radar-avatar {
+  transform-origin: 50% 60%;
+  will-change: transform;
+  animation-play-state: paused;
+}
+
+.radar-scanning .radar-avatar {
+  animation-play-state: running;
+}
+
+/* Avatar "Anda" di pusat bergerak lebih lambat/lembut. */
+.radar-avatar-own {
+  transform-origin: 50% 50%;
+  animation-duration: calc(var(--radar-motion-duration, 4s) * 1.55);
+}
+
+@keyframes radar-calm {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-2.5px);
+  }
+}
+
+@keyframes radar-cheer {
+  0%,
+  100% {
+    transform: translateY(0) scale(1);
+  }
+  40% {
+    transform: translateY(-4.5px) scale(1.02);
+  }
+  60% {
+    transform: translateY(-1px) scale(1.04);
+  }
+  80% {
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes radar-friendly {
+  0%,
+  100% {
+    transform: rotate(-5deg);
+  }
+  50% {
+    transform: rotate(5deg);
+  }
+}
+
+@keyframes radar-sleepy {
+  0%,
+  100% {
+    transform: translateY(0) rotate(-1deg);
+  }
+  50% {
+    transform: translateY(2.5px) rotate(1.5deg);
+  }
+}
+
+@keyframes radar-curious {
+  0%,
+  100% {
+    transform: translate(0, 0) scale(1);
+  }
+  25% {
+    transform: translate(2px, -1.5px) scale(1.05);
+  }
+  50% {
+    transform: translate(0, -2.5px) scale(1.02);
+  }
+  75% {
+    transform: translate(-2px, -1.5px) scale(1.05);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .avatar-motion-1,
+  .avatar-motion-2,
+  .avatar-motion-3,
+  .avatar-motion-4,
+  .avatar-motion-5,
+  .radar-avatar {
+    animation: none !important;
+  }
+}

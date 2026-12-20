@@ -4,6 +4,7 @@ import type { UnlistenFn } from "@tauri-apps/api/event";
 import {
   addGroupMember,
   cancelTransfer,
+  checkForUpdate,
   clearTransfers,
   closeGroup,
   createGroup,
@@ -13,13 +14,17 @@ import {
   getGroup,
   getNetworkInfo,
   getReceiverPort,
+  installUpdate,
   listGroupJoinRequests,
   listTransfers,
+  onAlwaysReceiveChanged,
   onGroupFound,
   onGroupJoinRequest,
   onPeerFound,
+  onShareRequest,
   onTransferProgress,
   onTransferReceived,
+  openExternalUrl,
   openFile,
   pingPeer,
   refreshDiscovery,
@@ -32,6 +37,7 @@ import {
   startReceiver,
   stopDiscovery,
   stopReceiver,
+  takeLaunchShare,
   updateGroup,
 } from "./api";
 import type {
@@ -46,6 +52,7 @@ import type {
   NetworkInfo,
   PeerInfo,
   TransferRecord,
+  UpdateInfo,
 } from "./types";
 import {
   MobileBottomNav,
@@ -53,13 +60,15 @@ import {
   Sidebar,
 } from "./components/Sidebar";
 import type { TabId } from "./components/Sidebar";
-import { Avatar } from "./components/Avatar";
 import { SendPanel } from "./components/SendPanel";
 import { HistoryPanel } from "./components/HistoryPanel";
 import { SettingsPanel } from "./components/SettingsPanel";
-import { CheckIcon, XIcon } from "./components/icons";
+import { SplashScreen } from "./components/SplashScreen";
+import { OnboardingProfile } from "./components/OnboardingProfile";
+import { TransferDock } from "./components/TransferDock";
+import { UpdateBanner } from "./components/UpdateBanner";
+import { XIcon } from "./components/icons";
 import {
-  ProgressLine,
   errorMessage,
   fileNameFromPath,
   getStatusMeta,
@@ -68,6 +77,26 @@ import {
   normalizeProgress,
   toDate,
 } from "./components/ui";
+
+/** Kunci localStorage penanda onboarding profil sudah diselesaikan. */
+const PROFILE_ONBOARDED_KEY = "kirimsu.profileOnboarded.v1";
+const RELEASE_LATEST_URL =
+  "https://github.com/Mambruk60/Kirimsu/releases/latest";
+const SPLASH_MIN_MS = 900;
+
+function hasProfileOnboarded(): boolean {
+  try {
+    return window.localStorage.getItem(PROFILE_ONBOARDED_KEY) !== null;
+  } catch {
+    // Penyimpanan tidak tersedia: lewati onboarding agar tidak macet.
+    return true;
+  }
+}
+
+function isDefaultProfileName(name: string | null | undefined): boolean {
+  const trimmed = (name ?? "").trim();
+  return trimmed === "" || trimmed.toLowerCase() === "saya";
+}
 
 /** Status transfer backend → status target chat. */
 function toChatStatus(status: string): ChatTargetStatus {
@@ -134,87 +163,6 @@ function clearSavedRoom() {
   }
 }
 
-/**
- * Strip progress transfer berjalan: nama berkas + garis progress tipis +
- * persen + batal. Tanpa kotak besar, terlihat di semua menu.
- */
-function ActiveTransferStrip({
-  transfers,
-  peers,
-  onCancel,
-}: {
-  transfers: TransferRecord[];
-  peers: PeerInfo[];
-  onCancel: (id: string) => void;
-}) {
-  if (transfers.length === 0) return null;
-  return (
-    <section aria-label="Transfer berlangsung" className="space-y-2">
-      {transfers.map((transfer) => {
-        const incoming = isReceiveDirection(transfer.direction);
-        const avatar =
-          peers.find((peer) => peer.ip === transfer.peerIp)?.avatar ?? 1;
-        return (
-          <div
-            key={transfer.id}
-            className={`flex ${incoming ? "justify-start" : "justify-end"}`}
-          >
-            <div
-              className={`w-full max-w-[92%] rounded-2xl px-3 py-2 shadow-soft sm:max-w-[70%] ${
-                incoming
-                  ? "rounded-bl-md border border-sage-100 bg-white text-ink"
-                  : "rounded-br-md bg-sage-600 text-white"
-              }`}
-            >
-              <div className="flex items-center gap-2">
-                {incoming ? (
-                  <Avatar variant={avatar} className="h-6 w-6 shrink-0" />
-                ) : null}
-                <p
-                  className="min-w-0 flex-1 truncate text-xs font-semibold"
-                  title={transfer.fileName}
-                >
-                  {transfer.fileName}
-                </p>
-                <button
-                  type="button"
-                  onClick={() => onCancel(transfer.id)}
-                  aria-label={`Batalkan ${transfer.fileName}`}
-                  className={`grid h-8 w-8 shrink-0 place-items-center rounded-full transition ${
-                    incoming
-                      ? "text-ink/45 hover:bg-clay-50 hover:text-clay-700"
-                      : "text-white/70 hover:bg-white/10 hover:text-white"
-                  }`}
-                >
-                  <XIcon className="h-3.5 w-3.5" />
-                </button>
-              </div>
-              <p
-                className={`mt-0.5 text-[10px] ${
-                  incoming ? "text-ink/50" : "text-white/65"
-                }`}
-              >
-                {incoming ? "Masuk dari " : "Keluar ke "}
-                {transfer.peerName || "Perangkat lain"}
-              </p>
-              <div className="mt-1.5 flex items-center gap-2">
-                <ProgressLine value={transfer.progress} className="flex-1" />
-                <span
-                  className={`w-9 shrink-0 text-right text-[11px] font-semibold tabular-nums ${
-                    incoming ? "text-sage-700" : "text-white/85"
-                  }`}
-                >
-                  {normalizeProgress(transfer.progress)}%
-                </span>
-              </div>
-            </div>
-          </div>
-        );
-      })}
-    </section>
-  );
-}
-
 export default function App() {
   const [tab, setTab] = useState<TabId>("send");
   const [config, setConfig] = useState<Config | null>(null);
@@ -222,8 +170,11 @@ export default function App() {
   const [appInfo, setAppInfo] = useState<AppInfo | null>(null);
 
   const [error, setError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
   const [configError, setConfigError] = useState<string | null>(null);
+  const [initialLoaded, setInitialLoaded] = useState(false);
+  const [splashMinElapsed, setSplashMinElapsed] = useState(false);
+  const [onboarded, setOnboarded] = useState(() => hasProfileOnboarded());
+  const [updateInfo, setUpdateInfo] = useState<UpdateInfo | null>(null);
 
   const [peers, setPeers] = useState<PeerInfo[]>([]);
   const [selectedPeerIds, setSelectedPeerIds] = useState<string[]>([]);
@@ -257,7 +208,13 @@ export default function App() {
 
   const isAndroid =
     typeof navigator !== "undefined" && navigator.userAgent.includes("Android");
+  const isWindowsDesktop =
+    !isAndroid &&
+    typeof navigator !== "undefined" &&
+    /Windows/i.test(navigator.userAgent);
 
+  const discoveringRef = useRef(false);
+  const discoveryBusyRef = useRef(false);
   const transfersRef = useRef<Set<string>>(new Set());
   /** Pemetaan id transfer backend → pesan chat & perangkat tujuannya. */
   const chatBindingsRef = useRef<Map<string, { messageId: string; peerId: string }>>(
@@ -286,6 +243,15 @@ export default function App() {
   useEffect(() => {
     configRef.current = config;
   }, [config]);
+
+  discoveringRef.current = discovering;
+  discoveryBusyRef.current = discoveryBusy;
+
+  /* Splash minimal ±900 ms; tetap menunggu loadInitial selesai. */
+  useEffect(() => {
+    const timer = window.setTimeout(() => setSplashMinElapsed(true), SPLASH_MIN_MS);
+    return () => window.clearTimeout(timer);
+  }, []);
 
   /* Pulihkan ruang kirim saat aplikasi/WebView dibuat ulang. Task yang
      dihapus dari Recents berarti pengguna menutup aplikasi: ruang berakhir. */
@@ -513,65 +479,19 @@ export default function App() {
 
   const showError = useCallback((message: string) => {
     setError(message);
-    setNotice(null);
   }, []);
 
-  const showNotice = useCallback((message: string) => {
-    setNotice(message);
-    setError(null);
+  /* Pesan sukses tidak lagi ditampilkan sebagai notifikasi. */
+  const showNotice = useCallback((_message: string) => {
+    /* No-op: tidak ada toast/notifikasi sukses. */
   }, []);
 
-  /* Toast kecil overlay: kemunculan dianimasikan, layout halaman tidak
-     bergeser. shownToast menyimpan snapshot terakhir agar animasi
-     keluar bisa selesai sebelum elemen benar-benar dihapus. */
-  const [shownToast, setShownToast] = useState<{
-    kind: "error" | "notice";
-    text: string;
-    key: number;
-  } | null>(null);
-  const [toastLeaving, setToastLeaving] = useState(false);
-  const dismissTimerRef = useRef<number | null>(null);
-
-  const dismissToast = useCallback(() => {
-    if (dismissTimerRef.current !== null) return;
-    setToastLeaving(true);
-    dismissTimerRef.current = window.setTimeout(() => {
-      dismissTimerRef.current = null;
-      setError(null);
-      setNotice(null);
-      setShownToast(null);
-      setToastLeaving(false);
-    }, 200);
-  }, []);
-
-  /* Notifikasi sukses hilang sendiri; pesan galat butuh perhatian lebih lama. */
+  /* Banner galat inline hilang sendiri setelah cukup lama. */
   useEffect(() => {
-    const current = error
-      ? { kind: "error" as const, text: error }
-      : notice
-        ? { kind: "notice" as const, text: notice }
-        : null;
-    if (!current) {
-      setShownToast(null);
-      setToastLeaving(false);
-      return;
-    }
-    if (dismissTimerRef.current !== null) {
-      window.clearTimeout(dismissTimerRef.current);
-      dismissTimerRef.current = null;
-    }
-    setShownToast((prev) =>
-      prev && prev.kind === current.kind && prev.text === current.text
-        ? prev
-        : { ...current, key: Date.now() },
-    );
-    setToastLeaving(false);
-    const timer = window.setTimeout(
-      dismissToast,
-      current.kind === "error" ? 10000 : 4500,
-    );
+    if (!error) return;
+    const timer = window.setTimeout(() => setError(null), 12000);
     return () => window.clearTimeout(timer);
-  }, [error, notice, dismissToast]);
+  }, [error]);
 
   /* Buang pengumuman grup yang sudah tidak terdengar (TTL 25 detik). */
   useEffect(() => {
@@ -790,6 +710,7 @@ export default function App() {
       ]);
 
     if (cfgResult.status === "fulfilled") {
+      configRef.current = cfgResult.value;
       setConfig(cfgResult.value);
       setConfigError(null);
     } else {
@@ -845,7 +766,13 @@ export default function App() {
   }, [showError, syncReceiverState]);
 
   useEffect(() => {
-    void loadInitial();
+    let cancelled = false;
+    void loadInitial().finally(() => {
+      if (!cancelled) setInitialLoaded(true);
+    });
+    return () => {
+      cancelled = true;
+    };
   }, [loadInitial]);
 
   /* Dengarkan event peer, kemajuan transfer, dan berkas masuk. */
@@ -987,7 +914,23 @@ export default function App() {
         void refreshTransfers();
         if (record && record.fileName) {
           upsertIncomingMessage(record, 100, "completed");
-          showNotice(`Berkas "${record.fileName}" telah diterima.`);
+          try {
+            const bridge =
+              typeof window !== "undefined"
+                ? window.ShareItAndroid
+                : undefined;
+            if (bridge?.scanFile) {
+              const scanPath =
+                record.destPath ||
+                joinPath(
+                  configRef.current?.savePath ?? "",
+                  record.fileName,
+                );
+              if (scanPath) bridge.scanFile(scanPath);
+            }
+          } catch {
+            /* Bridge MediaStore tidak tersedia; abaikan. */
+          }
         }
       }),
     );
@@ -1000,7 +943,6 @@ export default function App() {
     materializeIncoming,
     refreshTransfers,
     showError,
-    showNotice,
     upsertIncomingMessage,
   ]);
 
@@ -1034,10 +976,40 @@ export default function App() {
   const handleSaveConfig = useCallback(
     async (next: Config) => {
       if (await persistConfig(next)) {
+        if (!isDefaultProfileName(next.userName)) {
+          try {
+            window.localStorage.setItem(PROFILE_ONBOARDED_KEY, "1");
+          } catch {
+            /* Abaikan: penyimpanan lokal tidak tersedia. */
+          }
+          setOnboarded(true);
+        }
         showNotice("Pengaturan berhasil disimpan.");
       }
     },
     [persistConfig, showNotice],
+  );
+
+  /** Simpan profil dari onboarding pertama kali. */
+  const handleOnboardingSave = useCallback(
+    async (name: string, avatar: number) => {
+      const base = configRef.current;
+      if (!base) throw new Error("Pengaturan belum termuat.");
+      const saved = await saveConfigApi({
+        ...base,
+        userName: name.trim(),
+        avatar,
+      });
+      configRef.current = saved;
+      setConfig(saved);
+      try {
+        window.localStorage.setItem(PROFILE_ONBOARDED_KEY, "1");
+      } catch {
+        /* Tetap lanjut meski localStorage diblokir. */
+      }
+      setOnboarded(true);
+    },
+    [],
   );
 
   const handleToggleReceiver = useCallback(
@@ -1095,44 +1067,246 @@ export default function App() {
     }
   }, [showError, showNotice]);
 
-  const handleToggleDiscovery = useCallback(async () => {
+  const startDiscoveryFlow = useCallback(async () => {
+    if (discoveringRef.current || discoveryBusyRef.current) return;
+    discoveryBusyRef.current = true;
     setDiscoveryBusy(true);
     try {
-      if (discovering) {
-        await stopDiscovery();
-        setDiscovering(false);
-        setPeers([]);
-        setGroups([]);
-        await syncReceiverState();
-        try {
-          // Foreground service (dan notifikasinya) tidak diperlukan lagi.
-          window.ShareItAndroid?.setDiscoveryActive?.(false);
-        } catch {
-          /* Bridge tidak tersedia; abaikan. */
-        }
-        showNotice("Penemuan perangkat dihentikan.");
-      } else {
-        await startDiscovery();
-        setDiscovering(true);
-        try {
-          // Jaga proses tetap hidup di background selama memindai.
-          window.ShareItAndroid?.setDiscoveryActive?.(true);
-        } catch {
-          /* Bridge tidak tersedia; abaikan. */
-        }
-        await syncReceiverState();
-        // start_discovery juga menyalakan penerima (idempoten): simpan status
-        // agar konfigurasi mencerminkan kondisi sebenarnya.
-        if (!configRef.current?.receiveEnabled) {
-          void persistConfig({ receiveEnabled: true });
-        }
+      await startDiscovery();
+      discoveringRef.current = true;
+      setDiscovering(true);
+      try {
+        // Jaga proses tetap hidup di background selama memindai.
+        window.ShareItAndroid?.setDiscoveryActive?.(true);
+      } catch {
+        /* Bridge tidak tersedia; abaikan. */
+      }
+      await syncReceiverState();
+      // start_discovery juga menyalakan penerima (idempoten): simpan status
+      // agar konfigurasi mencerminkan kondisi sebenarnya.
+      if (!configRef.current?.receiveEnabled) {
+        void persistConfig({ receiveEnabled: true });
       }
     } catch (err) {
       showError(errorMessage(err));
     } finally {
+      discoveryBusyRef.current = false;
       setDiscoveryBusy(false);
     }
-  }, [discovering, persistConfig, showError, showNotice, syncReceiverState]);
+  }, [persistConfig, showError, syncReceiverState]);
+
+  const handleToggleDiscovery = useCallback(async () => {
+    if (!discoveringRef.current) {
+      await startDiscoveryFlow();
+      return;
+    }
+    if (discoveryBusyRef.current) return;
+    discoveryBusyRef.current = true;
+    setDiscoveryBusy(true);
+    try {
+      await stopDiscovery();
+      discoveringRef.current = false;
+      setDiscovering(false);
+      setPeers([]);
+      setGroups([]);
+      await syncReceiverState();
+      try {
+        // Foreground service (dan notifikasinya) tidak diperlukan lagi.
+        window.ShareItAndroid?.setDiscoveryActive?.(false);
+      } catch {
+        /* Bridge tidak tersedia; abaikan. */
+      }
+      showNotice("Penemuan perangkat dihentikan.");
+    } catch (err) {
+      showError(errorMessage(err));
+    } finally {
+      discoveryBusyRef.current = false;
+      setDiscoveryBusy(false);
+    }
+  }, [showError, showNotice, startDiscoveryFlow, syncReceiverState]);
+
+  /* Berkas dari share sheet Android / context menu Windows: masukkan ke
+     daftar kirim, buka tab Kirim langkah radar, lalu mulai pindai. */
+  const ingestSharedPaths = useCallback(
+    (paths: string[], startScan = true) => {
+      const clean = Array.from(
+        new Set(paths.map((path) => path.trim()).filter((path) => path !== "")),
+      );
+      if (clean.length === 0) return;
+      setFiles((prev) => Array.from(new Set([...prev, ...clean])));
+      setTab("send");
+      setSendStep(1);
+      handleStepChange(1);
+      if (startScan && !discoveringRef.current) {
+        void startDiscoveryFlow();
+      }
+    },
+    [handleStepChange, startDiscoveryFlow],
+  );
+
+  const readAndroidSharedFiles = useCallback(() => {
+    const bridge =
+      typeof window !== "undefined" ? window.ShareItAndroid : undefined;
+    if (!bridge?.takeSharedFiles) return;
+    try {
+      const raw = bridge.takeSharedFiles();
+      if (!raw) return;
+      const parsed: unknown = JSON.parse(raw);
+      if (!Array.isArray(parsed)) return;
+      const paths = parsed.filter(
+        (item): item is string => typeof item === "string",
+      );
+      if (paths.length > 0) ingestSharedPaths(paths, true);
+    } catch {
+      /* Data bridge bukan JSON valid: abaikan. */
+    }
+  }, [ingestSharedPaths]);
+
+  /* Android: callback share sheet, plus cek ulang saat aplikasi kembali
+     terlihat/fokus untuk menangkap race saat penyalinan belum selesai. */
+  useEffect(() => {
+    const handler = () => {
+      readAndroidSharedFiles();
+    };
+    window.__kirimsuOnSharedFiles = handler;
+    const onVisibility = () => {
+      if (document.visibilityState === "visible") readAndroidSharedFiles();
+    };
+    const onFocus = () => readAndroidSharedFiles();
+    document.addEventListener("visibilitychange", onVisibility);
+    window.addEventListener("focus", onFocus);
+    return () => {
+      if (window.__kirimsuOnSharedFiles === handler) {
+        delete window.__kirimsuOnSharedFiles;
+      }
+      document.removeEventListener("visibilitychange", onVisibility);
+      window.removeEventListener("focus", onFocus);
+    };
+  }, [readAndroidSharedFiles]);
+
+  /* Setelah data awal termuat: ambil berkas dari context menu Windows
+     dan sekali baca berkas share sheet Android yang tertunda. */
+  useEffect(() => {
+    if (!initialLoaded) return;
+    let cancelled = false;
+    void takeLaunchShare()
+      .then((path) => {
+        if (!cancelled && typeof path === "string" && path.trim() !== "") {
+          ingestSharedPaths([path], true);
+        }
+      })
+      .catch(() => {
+        /* Bukan Windows / tidak ada berkas peluncuran: abaikan. */
+      });
+    readAndroidSharedFiles();
+    return () => {
+      cancelled = true;
+    };
+  }, [initialLoaded, ingestSharedPaths, readAndroidSharedFiles]);
+
+  /* Event context menu Windows + sakelar "terima selalu" dari tray. */
+  useEffect(() => {
+    let cancelled = false;
+    const unlisteners: UnlistenFn[] = [];
+    const track = (promise: Promise<UnlistenFn>) => {
+      promise
+        .then((fn) => {
+          if (cancelled) fn();
+          else unlisteners.push(fn);
+        })
+        .catch((err: unknown) => {
+          if (!cancelled) {
+            showError(
+              `Gagal mendengarkan event sistem: ${errorMessage(err)}`,
+            );
+          }
+        });
+    };
+
+    track(
+      onShareRequest((path) => {
+        if (typeof path === "string" && path.trim() !== "") {
+          ingestSharedPaths([path], true);
+        }
+      }),
+    );
+    track(
+      onAlwaysReceiveChanged((on) => {
+        setConfig((prev) => (prev ? { ...prev, receiveEnabled: on } : prev));
+        configRef.current = configRef.current
+          ? { ...configRef.current, receiveEnabled: on }
+          : configRef.current;
+        void syncReceiverState();
+      }),
+    );
+
+    return () => {
+      cancelled = true;
+      unlisteners.forEach((fn) => fn());
+    };
+  }, [ingestSharedPaths, showError, syncReceiverState]);
+
+  /* Cek pembaruan otomatis setelah aplikasi siap; kegagalan jaringan diam. */
+  useEffect(() => {
+    if (!initialLoaded || !splashMinElapsed) return;
+    let cancelled = false;
+    const timer = window.setTimeout(() => {
+      checkForUpdate()
+        .then((info) => {
+          if (!cancelled && info?.available) setUpdateInfo(info);
+        })
+        .catch(() => {
+          /* Offline / pemeriksaan tidak tersedia: abaikan diam-diam. */
+        });
+    }, 1500);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [initialLoaded, splashMinElapsed]);
+
+  const handleShareApp = useCallback(() => {
+    const bridge =
+      typeof window !== "undefined" ? window.ShareItAndroid : undefined;
+    if (isAndroid && typeof bridge?.shareAppApk === "function") {
+      try {
+        const result = bridge.shareAppApk();
+        if (typeof result === "string" && result.startsWith("error:")) {
+          showError(
+            result.slice("error:".length).trim() ||
+              "Gagal membagikan aplikasi.",
+          );
+        }
+      } catch (err) {
+        showError(errorMessage(err));
+      }
+      return;
+    }
+    void openExternalUrl(RELEASE_LATEST_URL).catch((err: unknown) => {
+      showError(`Gagal membuka halaman rilis: ${errorMessage(err)}`);
+    });
+  }, [isAndroid, showError]);
+
+  const handleInstallUpdate = useCallback(async () => {
+    const info = updateInfo;
+    if (!info) return;
+    if (isWindowsDesktop) {
+      try {
+        await installUpdate(info.downloadUrl);
+        setUpdateInfo(null);
+      } catch (err) {
+        showError(`Gagal memasang pembaruan: ${errorMessage(err)}`);
+      }
+      return;
+    }
+    const url = info.downloadUrl || info.releaseUrl;
+    try {
+      await openExternalUrl(url);
+      setUpdateInfo(null);
+    } catch (err) {
+      showError(`Gagal membuka tautan pembaruan: ${errorMessage(err)}`);
+    }
+  }, [isWindowsDesktop, showError, updateInfo]);
 
   const handleAddFiles = useCallback((paths: string[]) => {
     setFiles((prev) => Array.from(new Set([...prev, ...paths])));
@@ -1578,22 +1752,29 @@ export default function App() {
     }
   }, [showError, showNotice]);
 
-  const chatTransferIds = new Set<string>();
-  for (const message of messages) {
-    for (const target of message.targets) {
-      if (target.transferId) chatTransferIds.add(target.transferId);
-    }
+  const splashVisible = !initialLoaded || !splashMinElapsed;
+  if (splashVisible) {
+    return <SplashScreen />;
   }
-  const activeTransfers = transfers.filter(
-    (transfer) =>
-      getStatusMeta(transfer.status).key === "ongoing" &&
-      !chatTransferIds.has(transfer.id),
-  );
+
+  if (config && !onboarded && isDefaultProfileName(config.userName)) {
+    return (
+      <OnboardingProfile
+        initialName=""
+        initialAvatar={config.avatar}
+        onSave={handleOnboardingSave}
+      />
+    );
+  }
 
   return (
     <div className="flex h-screen flex-col overflow-hidden bg-cream font-sans text-ink md:flex-row">
       <div className="shrink-0 md:hidden">
-        <MobileHeader receiverOn={receiverOn} activeTab={tab} />
+        <MobileHeader
+          receiverOn={receiverOn}
+          activeTab={tab}
+          onShare={handleShareApp}
+        />
       </div>
 
       <Sidebar
@@ -1605,23 +1786,47 @@ export default function App() {
         discovering={discovering}
         receiverOn={receiverOn}
         receiverPort={receiverPort}
+        onShare={handleShareApp}
       />
 
       <main className="min-h-0 min-w-0 flex-1 overflow-y-auto">
         <div className="mx-auto w-full min-w-0 max-w-5xl space-y-6 px-4 pt-6 pb-5 sm:px-6 sm:pt-8 md:pb-6 lg:px-10">
-          {/* Notifikasi kini tampil sebagai toast overlay kecil (fixed)
-              di akhir root agar layout halaman tidak bergeser. */}
-
-          {/* Di Riwayat, progress sudah tampil di baris transfer. Saat ruang
-              chat terbuka, semua progress tampil sebagai bubble di sana. */}
-          {tab !== "history" && !(tab === "send" && sendStep === 2) ? (
-            <ActiveTransferStrip
-              transfers={activeTransfers}
-              peers={peers}
-              onCancel={(id) => {
-                void handleCancelTransfer(id);
-              }}
-            />
+          {/* Pesan galat & pembaruan tampil inline di atas konten,
+              bukan sebagai notifikasi mengambang. */}
+          {error || updateInfo ? (
+            <div className="space-y-2">
+              {error ? (
+                <div
+                  role="alert"
+                  className="flex items-start gap-2.5 rounded-2xl border border-clay-200 bg-clay-50 px-3.5 py-2.5 text-clay-800"
+                >
+                  <span
+                    aria-hidden="true"
+                    className="mt-px grid h-5 w-5 shrink-0 place-items-center rounded-full bg-clay-100 text-[11px] leading-none font-bold text-clay-700"
+                  >
+                    !
+                  </span>
+                  <p className="min-w-0 flex-1 text-[13px] leading-snug font-medium break-words">
+                    {error}
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => setError(null)}
+                    aria-label="Tutup pesan kesalahan"
+                    className="-mt-0.5 -mr-1 grid h-7 w-7 shrink-0 place-items-center rounded-full text-clay-700 transition hover:bg-clay-100"
+                  >
+                    <XIcon className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              ) : null}
+              {updateInfo ? (
+                <UpdateBanner
+                  info={updateInfo}
+                  onInstall={handleInstallUpdate}
+                  onDismiss={() => setUpdateInfo(null)}
+                />
+              ) : null}
+            </div>
           ) : null}
 
           {/* Selalu ter-mount agar langkah wizard tidak kembali ke awal saat
@@ -1712,50 +1917,12 @@ export default function App() {
 
       <MobileBottomNav activeTab={tab} onChange={setTab} />
 
-      {/* Toast overlay kecil: muncul halus di kanan bawah, tidak
-          menggeser layout halaman di belakangnya. */}
-      {shownToast ? (
-        <div className="pointer-events-none fixed right-4 bottom-20 z-50 sm:right-5 md:bottom-5">
-          <div
-            key={shownToast.key}
-            role={shownToast.kind === "error" ? "alert" : "status"}
-            className={`toast-in pointer-events-auto flex max-w-[min(92vw,340px)] items-start gap-2 rounded-2xl border px-3.5 py-2.5 shadow-lift ${
-              shownToast.kind === "error"
-                ? "border-clay-200 bg-clay-50 text-clay-800"
-                : "border-sage-200 bg-white text-sage-800"
-            } ${toastLeaving ? "toast-out" : ""}`}
-          >
-            {shownToast.kind === "error" ? (
-              <span className="mt-px shrink-0 text-[13px] leading-none font-bold text-clay-700">
-                !
-              </span>
-            ) : (
-              <span className="mt-px shrink-0 text-sage-700">
-                <CheckIcon className="h-3.5 w-3.5" />
-              </span>
-            )}
-            <p className="min-w-0 flex-1 text-[13px] leading-snug font-medium break-words">
-              {shownToast.text}
-            </p>
-            <button
-              type="button"
-              aria-label={
-                shownToast.kind === "error"
-                  ? "Tutup pesan kesalahan"
-                  : "Tutup pemberitahuan"
-              }
-              onClick={dismissToast}
-              className={`-mt-0.5 -mr-1 grid h-6 w-6 shrink-0 place-items-center rounded-full transition ${
-                shownToast.kind === "error"
-                  ? "text-clay-700 hover:bg-clay-100"
-                  : "text-sage-700 hover:bg-sage-50"
-              }`}
-            >
-              <XIcon className="h-3.5 w-3.5" />
-            </button>
-          </div>
-        </div>
-      ) : null}
+      <TransferDock
+        transfers={transfers}
+        onCancel={(id) => {
+          void handleCancelTransfer(id);
+        }}
+      />
     </div>
   );
 }

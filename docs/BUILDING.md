@@ -78,9 +78,14 @@ Untuk build debug, tambahkan `--debug`.
 - Keystore rilis dan `keystore.properties` disimpan **lokal** di
   `src-tauri/gen/android/` dan tidak boleh di-commit. Keduanya sudah masuk
   `.gitignore`.
+- Source proyek Android kustom (`src-tauri/gen/android/app/src/main`,
+  konfigurasi Gradle, ikon) diikutkan ke Git; folder build, `jniLibs`, dan berkas
+  generated Tauri tetap diabaikan oleh `.gitignore` bertingkat.
 - Gunakan keystore yang sama untuk setiap rilis agar pembaruan APK dapat dipasang
   di atas versi sebelumnya.
 - Jangan pernah menaruh password keystore di source, README, atau log.
+- Untuk Play Store, unggah **AAB** (`app-universal-release.aab`) yang berisi
+  `arm64-v8a`, bukan APK. Lihat catatan rilis 0.2.0 di `CHANGELOG.md`.
 
 ### Catatan Maven
 

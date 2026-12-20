@@ -110,6 +110,17 @@ pub struct AppInfo {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+pub struct UpdateInfo {
+    pub available: bool,
+    pub current_version: String,
+    pub latest_version: String,
+    pub download_url: String,
+    pub release_url: String,
+    pub notes: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct TransferProgressEvent {
     pub id: String,
     pub progress: i64,
@@ -185,6 +196,8 @@ pub struct AppState {
     pub group: Mutex<Option<GroupInfo>>,
     /// Permintaan bergabung yang menunggu persetujuan, dikunci id permintaan.
     pub pending_joins: Mutex<HashMap<String, PendingJoin>>,
+    /// Path dari argumen `--share` saat instance utama pertama kali diluncurkan.
+    pub launch_share: Mutex<Option<String>>,
 }
 
 impl AppState {
@@ -209,6 +222,7 @@ impl AppState {
             peers: Mutex::new(HashMap::new()),
             group: Mutex::new(None),
             pending_joins: Mutex::new(HashMap::new()),
+            launch_share: Mutex::new(None),
         }
     }
 

@@ -1,5 +1,5 @@
 import type { TransferRecord } from "../types";
-import { FileIcon, FolderIcon } from "./icons";
+import { FileTypeIcon, FolderIcon } from "./icons";
 import {
   Badge,
   ProgressLine,
@@ -34,8 +34,8 @@ export function TransferList({
   if (transfers.length === 0) {
     return (
       <div className="rounded-2xl border-2 border-dashed border-sage-200 bg-white px-4 py-8 text-center">
-        <div className="mx-auto mb-2.5 grid h-10 w-10 place-items-center rounded-full bg-sage-50 text-sage-400">
-          <FileIcon className="h-5 w-5" />
+        <div className="mx-auto mb-2.5 flex justify-center">
+          <FileTypeIcon fileName="" className="h-11 w-11" />
         </div>
         <p className="text-sm font-semibold text-ink">{emptyTitle}</p>
         <p className="mt-1 text-xs leading-relaxed text-ink/55">{emptyHint}</p>
@@ -60,9 +60,10 @@ export function TransferList({
         return (
           <div key={transfer.id} className="px-4 py-3.5">
             <div className="flex items-start gap-3">
-              <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-sage-50 text-sage-700">
-                <FileIcon className="h-4.5 w-4.5" />
-              </span>
+              <FileTypeIcon
+                fileName={transfer.fileName}
+                className="h-9 w-9"
+              />
 
               <div className="min-w-0 flex-1">
                 <div className="flex items-start justify-between gap-2.5">

@@ -11,7 +11,7 @@ import type {
 } from "../types";
 import { AVATAR_OPTIONS, Avatar } from "./Avatar";
 import {
-  FileIcon,
+  FileTypeIcon,
   FolderIcon,
   SearchIcon,
   SendIcon,
@@ -230,7 +230,10 @@ function FileMessage({ message }: { message: ChatMessage }) {
               incoming ? "bg-sage-50 text-sage-700" : "bg-white/15"
             }`}
           >
-            <FileIcon className="h-4 w-4" />
+            <FileTypeIcon
+              fileName={message.fileName ?? ""}
+              className="h-4 w-4"
+            />
           </span>
           <div className="min-w-0 flex-1">
             <p className="truncate text-sm font-semibold" title={message.fileName}>
@@ -600,8 +603,16 @@ export function SendPanel({
 
   /* ---------- Langkah 1: radar, pilih perangkat, grup di sekitar ---------- */
   if (step === 1) {
+    const fillIdle =
+      !discovering && !activeGroup && groups.length === 0 && !selecting;
     return (
-      <div className="flex flex-col gap-4">
+      <div
+        className={`flex flex-col gap-4 ${
+          fillIdle
+            ? "min-h-[calc(100dvh-11rem)] md:min-h-[calc(100dvh-3.5rem)]"
+            : ""
+        }`}
+      >
         <header className="mx-auto w-full max-w-md text-center sm:text-left">
           <h1 className="text-xl font-bold tracking-tight text-ink">
             Kirim berkas
@@ -614,11 +625,9 @@ export function SendPanel({
         </header>
 
         <div
-          className={`flex flex-col items-center gap-4 ${
-            discovering
-              ? "pt-4"
-              : "pt-8 md:min-h-[calc(100dvh-8rem)] md:justify-center"
-          }`}
+          className={`flex w-full flex-col items-center ${
+            discovering ? "gap-4" : ""
+          } ${fillIdle ? "flex-1 justify-center" : ""}`}
         >
           <button
             type="button"
@@ -661,14 +670,6 @@ export function SendPanel({
                 </div>
               ) : null}
             </div>
-          ) : null}
-
-          {discovering && peers.length === 0 ? (
-            <p className="max-w-md text-center text-[11px] leading-relaxed text-ink/45">
-              Belum terlihat? Pastikan kedua perangkat di Wi-Fi yang sama,
-              nonaktifkan AP isolation di router bila ada, dan izinkan
-              Kirimsu di Windows Firewall (jaringan Private).
-            </p>
           ) : null}
         </div>
 
@@ -988,7 +989,10 @@ export function SendPanel({
                 key={path}
                 className="flex items-center gap-2 rounded-xl bg-cream px-2.5 py-1"
               >
-                <FileIcon className="h-3.5 w-3.5 shrink-0 text-sage-700" />
+                <FileTypeIcon
+                  fileName={fileNameFromPath(path)}
+                  className="h-4 w-4 shrink-0"
+                />
                 <span
                   className="min-w-0 flex-1 truncate text-xs font-medium text-ink"
                   title={path}

@@ -6,6 +6,7 @@ import {
   LogoIcon,
   SendIcon,
   SettingsIcon,
+  ShareIcon,
 } from "./icons";
 import type { IconProps } from "./icons";
 
@@ -33,6 +34,8 @@ export interface SidebarProps {
   discovering: boolean;
   receiverOn: boolean;
   receiverPort: number | null;
+  /** Bagikan berkas APK aplikasi (opsional). */
+  onShare?: () => void;
 }
 
 function StatusDot({ active }: { active: boolean }) {
@@ -54,6 +57,7 @@ export function Sidebar({
   discovering,
   receiverOn,
   receiverPort,
+  onShare,
 }: SidebarProps) {
   const localIp = network && network.ips.length > 0 ? network.ips[0] : null;
   const extraIpCount = network ? Math.max(0, network.ips.length - 1) : 0;
@@ -76,7 +80,7 @@ export function Sidebar({
         <div className="h-11 w-11 shrink-0">
           <LogoIcon className="h-11 w-11" />
         </div>
-        <div className="min-w-0">
+        <div className="min-w-0 flex-1">
           <p className="truncate text-lg font-bold tracking-tight text-ink">
             Kirimsu
           </p>
@@ -84,6 +88,17 @@ export function Sidebar({
             Kirim file ke semua orang — tanpa internet
           </p>
         </div>
+        {onShare ? (
+          <button
+            type="button"
+            onClick={onShare}
+            aria-label="Bagikan aplikasi Kirimsu"
+            title="Bagikan aplikasi Kirimsu"
+            className="-mr-2 grid h-11 w-11 shrink-0 place-items-center rounded-2xl text-ink/50 transition hover:bg-sage-50 hover:text-sage-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-sage-500 active:bg-sage-100"
+          >
+            <ShareIcon className="h-5 w-5" />
+          </button>
+        ) : null}
       </div>
 
       <nav aria-label="Menu utama" className="space-y-1.5">
@@ -176,11 +191,14 @@ export function Sidebar({
 export interface MobileHeaderProps {
   receiverOn: boolean;
   activeTab: TabId;
+  /** Bagikan berkas APK aplikasi (opsional). */
+  onShare?: () => void;
 }
 
 export function MobileHeader({
   receiverOn,
   activeTab,
+  onShare,
 }: MobileHeaderProps) {
   const pageTitle =
     activeTab === "history"
@@ -207,6 +225,17 @@ export function MobileHeader({
             </span>
           </span>
         </span>
+        {onShare ? (
+          <button
+            type="button"
+            onClick={onShare}
+            aria-label="Bagikan aplikasi Kirimsu"
+            title="Bagikan aplikasi Kirimsu"
+            className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl text-ink/60 transition hover:bg-sage-50 hover:text-sage-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-sage-500 active:bg-sage-100"
+          >
+            <ShareIcon className="h-5 w-5" />
+          </button>
+        ) : null}
 
       </div>
     </header>

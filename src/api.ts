@@ -1,6 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { openPath } from "@tauri-apps/plugin-opener";
+import { openPath, openUrl } from "@tauri-apps/plugin-opener";
 import type { UnlistenFn } from "@tauri-apps/api/event";
 import type {
   AppInfo,
@@ -13,6 +13,7 @@ import type {
   PeerInfo,
   TransferProgressEvent,
   TransferRecord,
+  UpdateInfo,
 } from "./types";
 
 /** Mengambil konfigurasi aplikasi yang tersimpan. */
@@ -238,4 +239,72 @@ export function onGroupJoinRequest(
   return listen<GroupJoinRequest>("group-join-request", (event) => {
     cb(event.payload);
   });
+}
+
+/* ---------- Berbagi berkas & jendela ---------- */
+
+/** Ambil path berkas dari context menu Windows saat aplikasi diluncurkan. */
+export function takeLaunchShare(): Promise<string | null> {
+  return invoke<string | null>("take_launch_share");
+}
+
+/** Berlangganan permintaan berbagi dari context menu Windows: "share-request". */
+export function onShareRequest(
+  cb: (path: string) => void,
+): Promise<UnlistenFn> {
+  return listen<string>("share-request", (event) => {
+    cb(event.payload);
+  });
+}
+
+/** Buka jendela popup riwayat (Windows). */
+export function openHistoryPopup(): Promise<void> {
+  return invoke<void>("open_history_popup");
+}
+
+/** Tutup jendela popup riwayat (Windows). */
+export function closeHistoryPopup(): Promise<void> {
+  return invoke<void>("close_history_popup");
+}
+
+/** Tampilkan/fokuskan jendela utama dari popup riwayat. */
+export function openMainWindow(): Promise<void> {
+  return invoke<void>("open_main_window");
+}
+
+/* ---------- Pembaruan aplikasi ---------- */
+
+/** Cek apakah tersedia versi aplikasi yang lebih baru. */
+export function checkForUpdate(): Promise<UpdateInfo> {
+  return invoke<UpdateInfo>("check_for_update");
+}
+
+/** Pasang pembaruan dari URL pengunduh (Windows). */
+export function installUpdate(url: string): Promise<void> {
+  return invoke<void>("install_update", { url });
+}
+
+/* ---------- Event sistem ---------- */
+
+/** Berlangganan perubahan sakelar terima-selalu dari tray. */
+export function onAlwaysReceiveChanged(
+  cb: (enabled: boolean) => void,
+): Promise<UnlistenFn> {
+  return listen<boolean>("always-receive-changed", (event) => {
+    cb(event.payload);
+  });
+}
+
+/** Buka tautan eksternal yang aman (hanya http/https). */
+export async function openExternalUrl(url: string): Promise<void> {
+  let parsed: URL;
+  try {
+    parsed = new URL(url);
+  } catch {
+    throw new Error("Tautan tidak valid.");
+  }
+  if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+    throw new Error("Tautan tidak valid.");
+  }
+  await openUrl(parsed.toString());
 }

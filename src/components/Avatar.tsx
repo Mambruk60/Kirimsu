@@ -1,3 +1,4 @@
+import type { CSSProperties } from "react";
 import { useId } from "react";
 
 export interface AvatarOption {
@@ -31,6 +32,12 @@ export interface AvatarProps {
   /** Nomor avatar 1–5; nilai lain dianggap 1 (Tenang). */
   variant?: number | null;
   className?: string;
+  style?: CSSProperties;
+}
+
+/** Class animasi radar untuk varian avatar (1–5). */
+export function avatarMotionClass(variant: number | null | undefined): string {
+  return `avatar-motion-${normalizeAvatar(variant)}`;
 }
 
 /**
@@ -38,7 +45,7 @@ export interface AvatarProps {
  * Setiap varian berbeda warna dan ekspresi mata — tanpa mulut, tanpa badan,
  * bukan robot.
  */
-export function Avatar({ variant, className }: AvatarProps) {
+export function Avatar({ variant, className, style }: AvatarProps) {
   const id = normalizeAvatar(variant ?? 1);
   const option = AVATAR_OPTIONS[id - 1] ?? AVATAR_OPTIONS[0];
   const gradientId = `avatar-${useId().replace(/[^a-zA-Z0-9]/g, "")}`;
@@ -48,6 +55,7 @@ export function Avatar({ variant, className }: AvatarProps) {
     <svg
       viewBox="0 0 64 64"
       className={className ?? "h-10 w-10 shrink-0"}
+      style={style}
       role="img"
       aria-label={`Avatar ${option.label}`}
     >

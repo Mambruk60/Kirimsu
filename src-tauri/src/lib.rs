@@ -1,13 +1,16 @@
 mod commands;
 mod db;
+#[cfg(target_os = "windows")]
+mod desktop;
 mod discovery;
 mod state;
 mod transfer;
+mod update;
 
 use rusqlite::Connection;
 use std::fs;
 use std::sync::Arc;
-use tauri::Manager;
+use tauri::{AppHandle, Manager};
 
 /// Uji tulis folder: buat folder bila perlu, tulis berkas probe 1 byte,
 /// lalu hapus lagi. Mengembalikan true hanya bila seluruhnya berhasil.
@@ -116,6 +119,26 @@ pub(crate) fn diag_log(data_dir: &std::path::Path, message: &str) {
     }
 }
 
+/// Tampilkan, pulihkan dari minimize, dan fokuskan jendela utama.
+pub(crate) fn show_main_window(app: &AppHandle) {
+    #[cfg(desktop)]
+    if let Some(window) = app.get_webview_window("main") {
+        let _ = window.unminimize();
+        let _ = window.show();
+        let _ = window.set_focus();
+    }
+    #[cfg(not(desktop))]
+    let _ = app;
+}
+
+#[cfg(target_os = "windows")]
+pub(crate) fn sync_tray_always_receive(app: &AppHandle, enabled: bool) {
+    desktop::sync_tray_always_receive(app, enabled);
+}
+
+#[cfg(not(target_os = "windows"))]
+pub(crate) fn sync_tray_always_receive(_app: &AppHandle, _enabled: bool) {}
+
 /// Windows: pastikan inbound UDP/TCP dari jaringan lokal sampai ke Kirimsu.
 /// Pada profil firewall Public (umum di Wi-Fi), Windows memblokir paket
 /// masuk yang belum diizinkan: akibatnya HP tidak pernah muncul di radar
@@ -183,10 +206,19 @@ pub fn run() {
         }
     }
 
+    // Windows: hanya satu instance yang boleh berjalan (single instance
+    // mutex). Instance kedua dengan `--share <path>` menulis path ke file di
+    // %TEMP% untuk diteruskan ke instance utama, lalu langsung keluar.
+    #[cfg(target_os = "windows")]
+    let launch_share: Option<String> = {
+        let initial = desktop::parse_share_arg();
+        desktop::claim_instance(initial)
+    };
+
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
-        .setup(|app| {
+        .setup(move |app| {
             let app_data_dir = app
                 .path()
                 .app_data_dir()
@@ -272,8 +304,15 @@ pub fn run() {
                 .filter(|public| dir_is_writable(public.as_path()))
                 .cloned()
                 .or_else(|| android_app_specific_received.clone());
+            // Folder terima bawaan non-Android (Windows): Downloads\Kirimsu
+            // agar mudah ditemukan pengguna. Portable tetap memakai folder ini
+            // untuk berkas terima; data aplikasi tetap di folder portable.
             #[cfg(not(target_os = "android"))]
-            let save_path_override: Option<std::path::PathBuf> = None;
+            let save_path_override: Option<std::path::PathBuf> = app
+                .path()
+                .download_dir()
+                .ok()
+                .map(|download_dir| download_dir.join("Kirimsu"));
 
             let fallback = db::default_config(&data_dir, save_path_override.clone());
             #[allow(unused_mut)]
@@ -328,6 +367,22 @@ pub fn run() {
                 }
             }
 
+            // Migrasi best-effort non-Android: bila save_path masih kosong
+            // atau memakai default lama `<data_dir>/received` (path berakhiran
+            // `received`), pindahkan ke Downloads\Kirimsu. Path kustom
+            // pengguna tidak disentuh.
+            #[cfg(not(target_os = "android"))]
+            if let Some(default_receive_dir) = &save_path_override {
+                let current = config.save_path.trim();
+                let normalized = current.replace('/', "\\").to_ascii_lowercase();
+                let is_legacy_default = normalized.is_empty()
+                    || normalized == "received"
+                    || normalized.ends_with("\\received");
+                if is_legacy_default {
+                    config.save_path = default_receive_dir.to_string_lossy().into_owned();
+                }
+            }
+
             // Simpan konfigurasi ternormalisasi agar machine_id hasil
             // generate pertama kali ikut persisten sebelum aplikasi restart.
             db::save_config(&conn, &config).map_err(|message| {
@@ -336,10 +391,76 @@ pub fn run() {
 
             let _ = fs::create_dir_all(&config.save_path);
 
-            let app_state = Arc::new(state::AppState::new(conn, config, data_dir, db_path));
-            app.manage(app_state);
+            let receive_enabled = config.receive_enabled;
+            let app_state = state::AppState::new(conn, config, data_dir, db_path);
+            #[cfg(target_os = "windows")]
+            let app_state = {
+                let mut app_state = app_state;
+                app_state.launch_share = std::sync::Mutex::new(launch_share);
+                app_state
+            };
+            let app_state = Arc::new(app_state);
+            app.manage(Arc::clone(&app_state));
+
+            // Bila "Selalu Terima" aktif, nyalakan penerima sejak startup
+            // (termasuk saat diluncurkan dengan --minimized) agar tetap
+            // menerima berkas di latar belakang.
+            if receive_enabled {
+                if let Err(err) =
+                    transfer::start_receiver(app.handle().clone(), Arc::clone(&app_state))
+                {
+                    diag_log(
+                        &app_state.data_dir,
+                        &format!("auto-start penerima gagal: {err}"),
+                    );
+                }
+            }
+
+            #[cfg(target_os = "windows")]
+            {
+                // Integrasi registry (menu Explorer & auto-start) hanya untuk
+                // build rilis, supaya build debug tidak menunjuk ke target\debug.
+                #[cfg(not(debug_assertions))]
+                {
+                    desktop::register_shell_integration();
+                    desktop::register_autostart();
+                }
+
+                if let Err(err) = desktop::setup_tray(app.handle()) {
+                    diag_log(
+                        &app_state.data_dir,
+                        &format!("gagal membuat tray: {err}"),
+                    );
+                }
+                desktop::start_share_request_poller(app.handle().clone());
+
+                if desktop::is_minimized_arg() {
+                    if let Some(window) = app.get_webview_window("main") {
+                        let _ = window.hide();
+                    }
+                }
+            }
 
             Ok(())
+        })
+        .on_window_event(|window, event| {
+            if window.label() == "main" {
+                if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                    #[cfg(target_os = "windows")]
+                    {
+                        // Tutup jendela utama = sembunyikan ke tray, kecuali
+                        // aplikasi memang sedang keluar dari menu "Keluar".
+                        if !desktop::EXITING.load(std::sync::atomic::Ordering::SeqCst) {
+                            api.prevent_close();
+                            let _ = window.hide();
+                        }
+                    }
+                    #[cfg(not(target_os = "windows"))]
+                    {
+                        let _ = api;
+                    }
+                }
+            }
         })
         .invoke_handler(tauri::generate_handler![
             commands::get_config,
@@ -372,7 +493,13 @@ pub fn run() {
             commands::remove_group_member,
             commands::list_group_join_requests,
             commands::respond_group_join,
-            commands::request_group_join
+            commands::request_group_join,
+            commands::open_history_popup,
+            commands::close_history_popup,
+            commands::open_main_window,
+            commands::take_launch_share,
+            update::check_for_update,
+            update::install_update
         ])
         .run(tauri::generate_context!())
         .expect("error saat menjalankan aplikasi Kirimsu");

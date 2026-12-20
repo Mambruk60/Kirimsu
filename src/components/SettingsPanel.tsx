@@ -1,7 +1,7 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { AppInfo, Config } from "../types";
 import { AVATAR_OPTIONS, Avatar, normalizeAvatar } from "./Avatar";
-import { MonitorIcon } from "./icons";
+import { MonitorIcon, XIcon } from "./icons";
 import {
   Button,
   Card,
@@ -39,15 +39,16 @@ export function SettingsPanel({
   onToggleReceive,
   receiverBusy,
   receiverOn,
-  onRequestPermissions,
   loadError,
   onRetryConfig,
 }: SettingsPanelProps) {
   const [userName, setUserName] = useState("");
   const [draftAvatar, setDraftAvatar] = useState(1);
-  const [copied, setCopied] = useState(false);
   const [localError, setLocalError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [avatarPickerOpen, setAvatarPickerOpen] = useState(false);
+  const avatarTriggerRef = useRef<HTMLButtonElement | null>(null);
+  const selectedAvatarRef = useRef<HTMLButtonElement | null>(null);
   /** Isi nama/bahasa sekali saat konfigurasi pertama termuat, agar ketikan
    * yang belum disimpan tidak tertimpa saat avatar/folder disimpan. */
   const [profileInitialized, setProfileInitialized] = useState(false);
@@ -62,6 +63,25 @@ export function SettingsPanel({
       setProfileInitialized(true);
     }
   }, [config, profileInitialized]);
+
+  function closeAvatarPicker() {
+    setAvatarPickerOpen(false);
+    avatarTriggerRef.current?.focus();
+  }
+
+  useEffect(() => {
+    if (!avatarPickerOpen) return;
+    selectedAvatarRef.current?.focus();
+    function handleKeyDown(event: KeyboardEvent) {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        setAvatarPickerOpen(false);
+        avatarTriggerRef.current?.focus();
+      }
+    }
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [avatarPickerOpen]);
 
   async function handleSave() {
     if (!config) return;
@@ -114,205 +134,233 @@ export function SettingsPanel({
   const currentAvatar = normalizeAvatar(config.avatar);
   const isDirty =
     userName.trim() !== config.userName || draftAvatar !== currentAvatar;
-
-  const machineId = config.machineId;
-
-  async function copyMachineId() {
-    try {
-      await navigator.clipboard.writeText(machineId);
-      setCopied(true);
-      window.setTimeout(() => setCopied(false), 1500);
-    } catch {
-      /* Papan klip tidak tersedia; abaikan. */
-    }
-  }
+  const selectedAvatar =
+    AVATAR_OPTIONS.find((option) => option.id === draftAvatar) ??
+    AVATAR_OPTIONS[0];
 
   return (
-    <div className="space-y-6">
-      <header>
-        <h1 className="text-xl font-bold tracking-tight text-ink md:text-2xl">
-          Pengaturan
-        </h1>
-        <p className="mt-1 hidden max-w-xl text-sm leading-relaxed text-ink/60 sm:block">
-          Atur profil perangkat ini, folder penyimpanan berkas yang diterima,
-          dan penerimaan berkas.
-        </p>
-      </header>
+    <>
+      <div className="space-y-6">
+        <header>
+          <h1 className="text-xl font-bold tracking-tight text-ink md:text-2xl">
+            Pengaturan
+          </h1>
+          <p className="mt-1 hidden max-w-xl text-sm leading-relaxed text-ink/60 sm:block">
+            Atur profil perangkat ini, folder penyimpanan berkas yang diterima,
+            dan penerimaan berkas.
+          </p>
+        </header>
 
-      <div className="grid grid-cols-1 items-start gap-6 xl:grid-cols-2">
-        <Card className="p-4 sm:p-6">
-          <h2 className="text-base font-bold text-ink">Profil Perangkat</h2>
+        <div className="grid grid-cols-1 items-start gap-6 xl:grid-cols-2">
+          <Card className="p-4 sm:p-6">
+            <h2 className="text-base font-bold text-ink">Profil Perangkat</h2>
 
-          <div className="mt-4 space-y-5">
-            <Field
-              label="Nama Perangkat"
-              hint="Nama ini terlihat oleh perangkat lain saat Anda mengirim berkas."
-            >
-              <input
-                className={inputClass}
-                value={userName}
-                onChange={(event) => setUserName(event.target.value)}
-                placeholder="Contoh: Laptop Saya"
-                autoComplete="off"
-              />
-              {localError ? (
-                <p className="mt-1.5 text-xs font-medium text-clay-700">
-                  {localError}
-                </p>
-              ) : null}
-            </Field>
-
-            <Field
-              label="Avatar Profil"
-              hint="Ketuk untuk memilih. Avatar ini tampil di aplikasi dan terlihat oleh perangkat lain."
-            >
-              <div className="flex flex-wrap gap-3 pt-1">
-                {AVATAR_OPTIONS.map((option) => {
-                  const selected = option.id === draftAvatar;
-                  return (
-                    <button
-                      key={option.id}
-                      type="button"
-                      onClick={() => setDraftAvatar(option.id)}
-                      aria-pressed={selected}
-                      aria-label={`Pilih avatar ${option.label}`}
-                      className="flex flex-col items-center gap-1.5 disabled:opacity-60"
-                    >
-                      <span
-                        className={`rounded-full transition ${
-                          selected
-                            ? "ring-2 ring-sage-600 ring-offset-2 ring-offset-white"
-                            : "ring-1 ring-sage-100 hover:ring-sage-300"
-                        }`}
-                      >
-                        <Avatar
-                          variant={option.id}
-                          className="block h-12 w-12"
-                        />
-                      </span>
-                      <span
-                        className={`text-[11px] ${
-                          selected
-                            ? "font-bold text-sage-700"
-                            : "font-medium text-ink/55"
-                        }`}
-                      >
-                        {option.label}
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
-            </Field>
-
-          </div>
-
-          <Button
-            loading={saving}
-            disabled={!isDirty || saving}
-            onClick={() => {
-              void handleSave();
-            }}
-            className="mt-5 w-full"
-          >
-            Simpan Profil
-          </Button>
-        </Card>
-
-        <Card className="p-4 sm:p-6">
-          <h2 className="text-base font-bold text-ink">
-            Penyimpanan &amp; Penerimaan
-          </h2>
-
-          <div className="mt-4 space-y-4">
-            <Field
-              label="Folder Penyimpanan"
-              hint={
-                isAndroid
-                  ? "Folder default di Download penyimpanan internal. Tekan tombol untuk membuka pengaturan izin akses semua file bila perlu — folder yang tampil adalah folder penyimpanan aktif dan berkas dapat dilihat lewat aplikasi File."
-                  : "Tekan tombol, pilih folder — pilihan langsung menjadi folder penyimpanan default. Tidak ada langkah menyimpan terpisah."
-              }
-            >
-              <SavePathEditor
-                currentPath={config.savePath}
-                onPickFolder={onPickSaveFolder}
-                pickingFolder={pickingFolder}
-              />
-              {isAndroid ? (
-                <button
-                  type="button"
-                  onClick={onRequestPermissions}
-                  disabled={!onRequestPermissions}
-                  className="mt-2 rounded-full border border-sage-200 bg-white px-3 py-1.5 text-[11px] font-semibold text-sage-700 transition hover:border-sage-300 hover:bg-sage-50 disabled:opacity-50"
+            <div className="mt-4 flex items-center gap-3">
+              <button
+                ref={avatarTriggerRef}
+                type="button"
+                onClick={() => setAvatarPickerOpen(true)}
+                aria-label={`Ubah avatar (saat ini ${selectedAvatar.label})`}
+                aria-haspopup="dialog"
+                aria-expanded={avatarPickerOpen}
+                title="Ganti avatar"
+                className="group relative shrink-0 rounded-full focus:outline-none focus-visible:ring-2 focus-visible:ring-sage-500 focus-visible:ring-offset-2"
+              >
+                <Avatar variant={draftAvatar} className="block h-12 w-12" />
+                <span
+                  aria-hidden="true"
+                  className="absolute -right-0.5 -bottom-0.5 grid h-5 w-5 place-items-center rounded-full border-2 border-white bg-sage-600 text-white shadow-sm"
                 >
-                  Izin Aplikasi
-                </button>
-              ) : null}
-            </Field>
-
-            <div className="flex items-start justify-between gap-4 rounded-2xl bg-cream px-4 py-3.5">
+                  <svg
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth={2}
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    className="h-2.5 w-2.5"
+                  >
+                    <path d="M12 20h9" />
+                    <path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z" />
+                  </svg>
+                </span>
+              </button>
               <div className="min-w-0 flex-1">
-                <p className="text-sm font-semibold text-ink">
-                  Aktifkan Server Penerima
-                </p>
-                <p className="mt-0.5 text-xs leading-relaxed text-ink/55">
-                  Saat aktif, perangkat ini siap menerima berkas dari perangkat
-                  lain di jaringan lokal.
-                </p>
+                <label htmlFor="device-name-input" className="sr-only">
+                  Nama perangkat
+                </label>
+                <input
+                  id="device-name-input"
+                  className={inputClass}
+                  value={userName}
+                  onChange={(event) => {
+                    setUserName(event.target.value);
+                    if (localError) setLocalError(null);
+                  }}
+                  placeholder="Nama perangkat"
+                  autoComplete="off"
+                />
               </div>
-              <Toggle
-                label="Aktifkan server penerima"
-                checked={receiverOn}
-                disabled={receiverBusy}
-                onChange={onToggleReceive}
-              />
             </div>
+            {localError ? (
+              <p
+                role="alert"
+                className="mt-2 text-xs font-medium text-clay-700"
+              >
+                {localError}
+              </p>
+            ) : null}
+
+            <Button
+              loading={saving}
+              disabled={!isDirty || saving}
+              onClick={() => {
+                void handleSave();
+              }}
+              className="mt-5 w-full"
+            >
+              Simpan Profil
+            </Button>
+          </Card>
+
+          <Card className="p-4 sm:p-6">
+            <h2 className="text-base font-bold text-ink">
+              Penyimpanan &amp; Penerimaan
+            </h2>
+
+            <div className="mt-4 space-y-4">
+              <Field
+                label="Folder Penyimpanan"
+                hint={
+                  isAndroid
+                    ? "Berkas diterima tersimpan di folder ini."
+                    : "Pilih folder untuk menyimpan berkas yang diterima."
+                }
+              >
+                <SavePathEditor
+                  currentPath={config.savePath}
+                  onPickFolder={onPickSaveFolder}
+                  pickingFolder={pickingFolder}
+                />
+              </Field>
+
+              <div className="flex items-center justify-between gap-4 rounded-2xl bg-cream px-4 py-2">
+                <p className="text-sm font-semibold text-ink">Server Penerima</p>
+                <Toggle
+                  label="Server Penerima"
+                  checked={receiverOn}
+                  disabled={receiverBusy}
+                  onChange={onToggleReceive}
+                />
+              </div>
+            </div>
+          </Card>
+        </div>
+
+        <Card className="p-4 sm:p-6">
+          <div className="flex items-center gap-2.5">
+            <span className="grid h-9 w-9 place-items-center rounded-xl bg-sage-50 text-sage-700">
+              <MonitorIcon className="h-5 w-5" />
+            </span>
+            <h2 className="text-base font-bold text-ink">Tentang Aplikasi</h2>
           </div>
+          <div className="mt-4 flex flex-col gap-1 border-b border-sage-50 pb-3 sm:flex-row sm:items-start sm:justify-between sm:gap-4">
+            <span className="text-sm font-medium text-ink/60">
+              Versi aplikasi
+            </span>
+            <span className="text-sm font-medium text-ink sm:text-right">
+              {appInfo?.version ?? "Memuat…"}
+            </span>
+          </div>
+          <p className="mt-4 text-xs leading-relaxed text-ink/50">
+            Kirimsu bekerja sepenuhnya di jaringan lokal: tanpa internet, tanpa
+            kuota, tanpa pairing. Tidak ada berkas yang diunggah ke cloud dan
+            tidak ada telemetri.
+          </p>
+          <p className="mt-3 border-t border-sage-50 pt-3 text-xs font-semibold text-ink/60">
+            Hak cipta © 2026 Naonao
+          </p>
         </Card>
       </div>
 
-      <Card className="p-4 sm:p-6">
-        <div className="flex items-center gap-2.5">
-          <span className="grid h-9 w-9 place-items-center rounded-xl bg-sage-50 text-sage-700">
-            <MonitorIcon className="h-5 w-5" />
-          </span>
-          <h2 className="text-base font-bold text-ink">Tentang Aplikasi</h2>
-        </div>
-        <div className="mt-4 flex flex-col gap-1 border-b border-sage-50 pb-3 sm:flex-row sm:items-start sm:justify-between sm:gap-4">
-          <span className="text-sm font-medium text-ink/60">
-            Versi aplikasi
-          </span>
-          <span className="text-sm font-medium text-ink sm:text-right">
-            {appInfo?.version ?? "Memuat…"}
-          </span>
-        </div>
-        <div className="mt-4 flex flex-col gap-1 border-b border-sage-50 pb-3 sm:flex-row sm:items-start sm:justify-between sm:gap-4">
-          <span className="text-sm font-medium text-ink/60">ID Mesin</span>
-          <span className="flex min-w-0 items-start gap-2 sm:max-w-[60%] sm:justify-end">
-            <span
-              className="font-mono text-xs break-all text-ink"
-              title={config.machineId}
+      {avatarPickerOpen ? (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-ink/40 p-4 backdrop-blur-sm"
+          onClick={(event) => {
+            if (event.target === event.currentTarget) closeAvatarPicker();
+          }}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="avatar-picker-title"
+            className="w-full max-w-sm rounded-3xl border border-sage-100 bg-white p-5 shadow-lift"
+          >
+            <div className="flex items-center justify-between gap-3">
+              <h2
+                id="avatar-picker-title"
+                className="text-base font-bold text-ink"
+              >
+                Pilih Avatar
+              </h2>
+              <button
+                type="button"
+                onClick={closeAvatarPicker}
+                aria-label="Tutup pemilih avatar"
+                title="Tutup"
+                className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl text-ink/55 transition hover:bg-sage-50 hover:text-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-sage-500"
+              >
+                <XIcon className="h-5 w-5" />
+              </button>
+            </div>
+            <div
+              role="group"
+              aria-label="Pilihan avatar"
+              className="mt-3 grid grid-cols-3 gap-2 sm:grid-cols-5"
             >
-              {config.machineId}
-            </span>
-            <button
-              type="button"
-              onClick={() => void copyMachineId()}
-              className="shrink-0 rounded-full border border-sage-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-sage-700 transition hover:bg-sage-50"
-            >
-              {copied ? "Tersalin" : "Salin"}
-            </button>
-          </span>
+              {AVATAR_OPTIONS.map((option) => {
+                const selected = option.id === draftAvatar;
+                return (
+                  <button
+                    key={option.id}
+                    ref={selected ? selectedAvatarRef : undefined}
+                    type="button"
+                    onClick={() => {
+                      setDraftAvatar(option.id);
+                      closeAvatarPicker();
+                    }}
+                    aria-pressed={selected}
+                    aria-label={`Pilih avatar ${option.label}`}
+                    className="flex min-h-11 flex-col items-center gap-1.5 rounded-2xl p-2 transition hover:bg-sage-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-sage-500"
+                  >
+                    <span
+                      className={`rounded-full transition ${
+                        selected
+                          ? "ring-2 ring-sage-600 ring-offset-2 ring-offset-white"
+                          : "ring-1 ring-sage-100 hover:ring-sage-300"
+                      }`}
+                    >
+                      <Avatar
+                        variant={option.id}
+                        className="block h-12 w-12"
+                      />
+                    </span>
+                    <span
+                      className={`text-[11px] ${
+                        selected
+                          ? "font-bold text-sage-700"
+                          : "font-medium text-ink/55"
+                      }`}
+                    >
+                      {option.label}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
         </div>
-        <p className="mt-4 text-xs leading-relaxed text-ink/50">
-          Kirimsu bekerja sepenuhnya di jaringan lokal: tanpa internet,
-          tanpa kuota, tanpa pairing. Tidak ada berkas yang diunggah ke
-          cloud dan tidak ada telemetri.
-        </p>
-        <p className="mt-3 border-t border-sage-50 pt-3 text-xs font-semibold text-ink/60">
-          Hak cipta © 2026 Naonao
-        </p>
-      </Card>
-    </div>
+      ) : null}
+    </>
   );
 }
