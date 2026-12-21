@@ -150,8 +150,14 @@ pub(crate) fn sync_tray_always_receive(_app: &AppHandle, _enabled: bool) {}
 /// quoting `Start-Process ... program=$exe` pada versi sebelumnya.
 #[cfg(target_os = "windows")]
 fn ensure_windows_firewall_rules(data_dir: &std::path::Path) {
+    use std::os::windows::process::CommandExt;
+
+    /// Jangan tampilkan jendela konsol saat menjalankan netsh/powershell.
+    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+
     fn rule_exists(name: &str) -> bool {
         std::process::Command::new("netsh")
+            .creation_flags(CREATE_NO_WINDOW)
             .args(["advfirewall", "firewall", "show", "rule", &format!("name={name}")])
             .output()
             .map(|out| out.status.success())
@@ -177,6 +183,7 @@ New-NetFirewallRule -DisplayName 'Kirimsu-Transfer-TCP' -Direction Inbound -Acti
         return;
     }
     let result = std::process::Command::new("powershell")
+        .creation_flags(CREATE_NO_WINDOW)
         .args([
             "-NoProfile",
             "-ExecutionPolicy",
