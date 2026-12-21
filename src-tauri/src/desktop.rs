@@ -233,11 +233,11 @@ pub fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
                     .map(|config| config.receive_enabled)
                     .unwrap_or_else(|_| always_handle.is_checked().unwrap_or(false));
                 let desired = !current;
+                // apply_always_receive menyinkronkan centang tray dan
+                // memancarkan event `always-receive-changed` sendiri setelah
+                // berhasil.
                 match commands::apply_always_receive(app, &state, desired) {
-                    Ok(config) => {
-                        let _ = always_handle.set_checked(config.receive_enabled);
-                        let _ = app.emit("always-receive-changed", config.receive_enabled);
-                    }
+                    Ok(_) => {}
                     Err(err) => {
                         crate::diag_log(
                             &state.data_dir,

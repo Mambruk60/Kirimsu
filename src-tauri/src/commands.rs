@@ -15,7 +15,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 #[cfg(desktop)]
 use tauri::Manager;
-use tauri::{AppHandle, State};
+use tauri::{AppHandle, Emitter, State};
 use uuid::Uuid;
 
 /// Batas ukuran jawaban pemilik grup yang dibaca (satu baris JSON),
@@ -196,17 +196,26 @@ pub fn get_receiver_port(state: State<'_, Arc<AppState>>) -> Result<u16, String>
     shared(&state).receiver_port_value()
 }
 
-/// Nyalakan/matikan penerima sekaligus simpan preferensi "Selalu Terima".
-/// Dipakai oleh menu tray agar perilakunya sama dengan command start/stop
-/// receiver dari frontend. Mengembalikan konfigurasi yang sudah tersimpan.
+/// Nyalakan/matikan penerima SEKALIGUS penemuan untuk preferensi
+/// "Selalu Terima". Saat aktif, perangkat lain yang memindai langsung
+/// melihat perangkat ini dan bisa mengirim berkas; saat nonaktif keduanya
+/// dihentikan agar perangkat tidak lagi terlihat. Dipakai oleh menu tray.
+/// Konfigurasi hanya disimpan setelah operasi berhasil, sehingga tanda
+/// centang tray tidak pernah menandai aktif saat penemuan gagal.
 pub fn apply_always_receive(
     app: &AppHandle,
     state: &Arc<AppState>,
     enabled: bool,
 ) -> Result<Config, String> {
     if enabled {
+        // Penerima dulu (idempoten) agar peer yang menemukan perangkat ini
+        // benar-benar bisa mengirim berkas, lalu penemuan.
         transfer::start_receiver(app.clone(), Arc::clone(state))?;
+        discovery::start_discovery(app.clone(), Arc::clone(state))?;
     } else {
+        // Hentikan penemuan lebih dulu agar perangkat berhenti terlihat,
+        // lalu penerima.
+        discovery::stop_discovery(state)?;
         transfer::stop_receiver(state)?;
     }
 
@@ -221,6 +230,7 @@ pub fn apply_always_receive(
     }
     state.replace_config(config.clone())?;
     crate::sync_tray_always_receive(app, enabled);
+    let _ = app.emit("always-receive-changed", enabled);
     Ok(config)
 }
 

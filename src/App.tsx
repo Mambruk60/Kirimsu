@@ -82,6 +82,37 @@ const PROFILE_ONBOARDED_KEY = "kirimsu.profileOnboarded.v1";
 const RELEASE_LATEST_URL =
   "https://github.com/Mambruk60/Kirimsu/releases/latest";
 const SPLASH_MIN_MS = 900;
+/** Batas tunggu data inti saat start; splash tidak boleh menunggu selamanya. */
+const INITIAL_LOAD_TIMEOUT_MS = 8000;
+/** Batas tunggu data pelengkap (jaringan, info aplikasi, riwayat). */
+const INITIAL_EXTRA_TIMEOUT_MS = 5000;
+/** Batas tunggu menyalakan pemindaian/penerima saat start. */
+const STARTUP_START_TIMEOUT_MS = 8000;
+
+/**
+ * Batasi satu panggilan backend dengan waktu tunggu. Promise aslinya tidak
+ * dibatalkan (backend tetap menyelesaikan kerjanya); hanya hasilnya yang
+ * diabaikan bila terlambat, supaya splash bisa berakhir dengan error inline.
+ */
+function withTimeout<T>(
+  promise: Promise<T>,
+  ms: number,
+  message = "Memuat terlalu lama. Coba lagi.",
+): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = window.setTimeout(() => reject(new Error(message)), ms);
+    promise.then(
+      (value) => {
+        window.clearTimeout(timer);
+        resolve(value);
+      },
+      (err: unknown) => {
+        window.clearTimeout(timer);
+        reject(err);
+      },
+    );
+  });
+}
 
 function hasProfileOnboarded(): boolean {
   try {
@@ -719,26 +750,16 @@ export default function App() {
   );
 
   /* Muat konfigurasi, info jaringan, info aplikasi, dan riwayat awal.
-     getConfig diberi timeout agar kegagalan/gantungan termuat sebagai
-     error yang bisa dicoba lagi — bukan halaman Pengaturan yang
-     memuat selamanya tanpa penjelasan. */
+     Setiap panggilan diberi batas waktu agar backend yang menggantung
+     (mis. setup jaringan lambat) tidak menahan splash selamanya: loadInitial
+     selalu selesai, gagal sekalipun, dan error tampil inline di aplikasi. */
   const loadInitial = useCallback(async () => {
-    const withTimeout = <T,>(p: Promise<T>, ms: number): Promise<T> =>
-      Promise.race([
-        p,
-        new Promise<never>((_, reject) =>
-          window.setTimeout(
-            () => reject(new Error("Memuat terlalu lama. Coba lagi.")),
-            ms,
-          ),
-        ),
-      ]);
     const [cfgResult, netResult, appResult, transfersResult] =
       await Promise.allSettled([
-        withTimeout(getConfig(), 8000),
-        getNetworkInfo(),
-        getAppInfo(),
-        listTransfers(200),
+        withTimeout(getConfig(), INITIAL_LOAD_TIMEOUT_MS),
+        withTimeout(getNetworkInfo(), INITIAL_EXTRA_TIMEOUT_MS),
+        withTimeout(getAppInfo(), INITIAL_EXTRA_TIMEOUT_MS),
+        withTimeout(listTransfers(200), INITIAL_EXTRA_TIMEOUT_MS),
       ]);
 
     if (cfgResult.status === "fulfilled") {
@@ -769,43 +790,55 @@ export default function App() {
     }
 
     if (cfgResult.status === "fulfilled") {
-      try {
-        await ensureSaveDir();
-      } catch (err) {
-        showError(
-          `Folder penyimpanan belum siap: ${errorMessage(err)}`,
-        );
-      }
+      /* Non-kritis: backend sudah membuat folder simpan saat startup
+         (create_dir_all di setup). Jangan tahan splash untuk operasi
+         disk ini; jalankan best-effort setelah data inti termuat. */
+      void ensureSaveDir().catch((err: unknown) => {
+        showError(`Folder penyimpanan belum siap: ${errorMessage(err)}`);
+      });
 
-      if (cfgResult.value.receiveEnabled) {
+      /* "Selalu Terima" aktif saat start: backend menyalakan penerima,
+         dan UI harus ikut memindai agar radar mencerminkan mode siap
+         dikirimi. start_discovery juga menyalakan penerima (idempoten),
+         jadi satu panggilan ini cukup; konfigurasi tidak disimpan ulang. */
+      if (cfgResult.value.receiveEnabled && !discoveringRef.current) {
         try {
-          const port = await startReceiver();
-          setReceiverOn(true);
-          setReceiverPort(port);
+          await withTimeout(startDiscovery(), STARTUP_START_TIMEOUT_MS);
+          discoveringRef.current = true;
+          setDiscovering(true);
+          try {
+            window.ShareItAndroid?.setDiscoveryActive?.(true);
+          } catch {
+            /* Bridge tidak tersedia; abaikan. */
+          }
         } catch (err) {
           showError(
-            `Server penerima gagal dimulai: ${errorMessage(err)}`,
+            `Pemindaian perangkat gagal dimulai: ${errorMessage(err)}`,
           );
         }
       }
     }
 
-    /* Sinkronkan status penerima sekali (best effort, tidak memblokir). */
-    await syncReceiverState();
-
-    /* Penemuan perangkat TIDAK dinyalakan otomatis: radar hanya
-       mulai memindai saat pengguna menekan "Pindai perangkat". */
+    /* Sinkronkan status penerima sekali (best effort, tidak menahan
+       splash). Bila pemindaian menyala, penerima sudah aktif di backend. */
+    void syncReceiverState();
   }, [showError, syncReceiverState]);
 
   useEffect(() => {
     let cancelled = false;
-    void loadInitial().finally(() => {
-      if (!cancelled) setInitialLoaded(true);
-    });
+    void loadInitial()
+      .catch((err: unknown) => {
+        // Pengaman: loadInitial dirancang tidak melempar, tetapi bila
+        // terjadi, splash tetap berakhir dan error tampil inline.
+        if (!cancelled) showError(errorMessage(err));
+      })
+      .finally(() => {
+        if (!cancelled) setInitialLoaded(true);
+      });
     return () => {
       cancelled = true;
     };
-  }, [loadInitial]);
+  }, [loadInitial, showError]);
 
   /* Dengarkan event peer, kemajuan transfer, dan berkas masuk. */
   useEffect(() => {
@@ -1114,18 +1147,17 @@ export default function App() {
         /* Bridge tidak tersedia; abaikan. */
       }
       await syncReceiverState();
-      // start_discovery juga menyalakan penerima (idempoten): simpan status
-      // agar konfigurasi mencerminkan kondisi sebenarnya.
-      if (!configRef.current?.receiveEnabled) {
-        void persistConfig({ receiveEnabled: true });
-      }
+      // start_discovery juga menyalakan penerima (idempoten), tetapi
+      // receiveEnabled TIDAK disimpan otomatis di sini: preferensi
+      // "Selalu Terima" hanya berubah lewat aksi eksplisit pengguna
+      // (toggle tray atau toggle Server Penerima di Pengaturan).
     } catch (err) {
       showError(errorMessage(err));
     } finally {
       discoveryBusyRef.current = false;
       setDiscoveryBusy(false);
     }
-  }, [persistConfig, showError, syncReceiverState]);
+  }, [showError, syncReceiverState]);
 
   const handleToggleDiscovery = useCallback(async () => {
     if (!discoveringRef.current) {
@@ -1264,10 +1296,34 @@ export default function App() {
     );
     track(
       onAlwaysReceiveChanged((on) => {
+        // Tray "Selalu Terima": backend sudah menyalakan/mematikan
+        // discovery + penerima. UI hanya mencerminkan hasilnya; tanpa toast.
         setConfig((prev) => (prev ? { ...prev, receiveEnabled: on } : prev));
         configRef.current = configRef.current
           ? { ...configRef.current, receiveEnabled: on }
           : configRef.current;
+
+        discoveringRef.current = on;
+        setDiscovering(on);
+        try {
+          // Android: foreground service mengikuti mode pindai.
+          window.ShareItAndroid?.setDiscoveryActive?.(on);
+        } catch {
+          /* Bridge tidak tersedia; abaikan. */
+        }
+
+        if (on) {
+          // Jangan panggil startDiscovery lagi: backend tray sudah
+          // memulainya dan panggilan kedua bisa balapan. Cukup segarkan
+          // agar peer langsung dipancarkan.
+          void refreshDiscovery().catch(() => {
+            /* Discovery mungkin belum siap; state tetap aktif dari backend. */
+          });
+        } else {
+          // Discovery dihentikan backend: radar tidak boleh tampak aktif.
+          setPeers([]);
+          setGroups([]);
+        }
         void syncReceiverState();
       }),
     );
@@ -1414,10 +1470,9 @@ export default function App() {
             const port = await startReceiver();
             setReceiverOn(true);
             setReceiverPort(port);
-            // Mulai implisit: simpan status agar konfigurasi tidak basi.
-            if (!configRef.current?.receiveEnabled) {
-              void persistConfig({ receiveEnabled: true });
-            }
+            // Tidak menyimpan receiveEnabled: penerima dinyalakan implisit
+            // untuk menerima permintaan bergabung, bukan untuk mengubah
+            // preferensi "Selalu Terima".
           } catch {
             /* Bukan kegagalan fatal: grup tetap bisa dibuat tanpa join. */
           }
@@ -1436,7 +1491,7 @@ export default function App() {
         return false;
       }
     },
-    [activeGroup, persistConfig, receiverOn, showError],
+    [activeGroup, receiverOn, showError],
   );
 
   const handleLeaveWorkspace = useCallback(() => {
@@ -1504,10 +1559,9 @@ export default function App() {
             const port = await startReceiver();
             setReceiverOn(true);
             setReceiverPort(port);
-            // Mulai implisit: simpan status agar konfigurasi tidak basi.
-            if (!configRef.current?.receiveEnabled) {
-              void persistConfig({ receiveEnabled: true });
-            }
+            // Tidak menyimpan receiveEnabled: penerima dinyalakan implisit
+            // agar berkas grup bisa diterima, bukan untuk mengubah
+            // preferensi "Selalu Terima".
           } catch {
             /* Tetap coba kirim permintaan; pengguna bisa menyalakan nanti. */
           }
@@ -1527,7 +1581,7 @@ export default function App() {
         setJoiningGroupId(null);
       }
     },
-    [persistConfig, receiverOn, showError, showNotice],
+    [receiverOn, showError, showNotice],
   );
 
   /**

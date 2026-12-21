@@ -220,6 +220,7 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .setup(move |app| {
+            let setup_started = std::time::Instant::now();
             let app_data_dir = app
                 .path()
                 .app_data_dir()
@@ -242,12 +243,6 @@ pub fn run() {
                     format!("Gagal membuat folder data aplikasi: {err}"),
                 )
             })?;
-
-            // Buka firewall Windows (sekali, via UAC) sebelum discovery
-            // dinyalakan frontend, agar pengumuman UDP dari HP tidak
-            // diblokir profil Public.
-            #[cfg(target_os = "windows")]
-            ensure_windows_firewall_rules(&data_dir);
 
             let db_path = data_dir.join("shareit-lite.db");
             let conn = Connection::open(&db_path).map_err(|err| {
@@ -403,30 +398,65 @@ pub fn run() {
             let app_state = Arc::new(app_state);
             app.manage(Arc::clone(&app_state));
 
-            // Bila "Selalu Terima" aktif, nyalakan penerima sejak startup
-            // (termasuk saat diluncurkan dengan --minimized) agar tetap
+            // Tugas startup Windows yang lambat (netsh + PowerShell UAC
+            // ber-`-Wait`, dan reg.exe untuk integrasi shell/autostart)
+            // dijalankan di thread latar SETELAH state tersedia: webview dan
+            // splash tetap tampil segera tanpa menunggu UAC/registry.
+            #[cfg(target_os = "windows")]
+            {
+                let data_dir = app_state.data_dir.clone();
+                std::thread::spawn(move || {
+                    let started = std::time::Instant::now();
+                    ensure_windows_firewall_rules(&data_dir);
+                    // Integrasi registry (menu Explorer & auto-start) hanya
+                    // untuk build rilis, supaya build debug tidak menunjuk ke
+                    // target\debug.
+                    #[cfg(not(debug_assertions))]
+                    {
+                        desktop::register_shell_integration();
+                        desktop::register_autostart();
+                    }
+                    diag_log(
+                        &data_dir,
+                        &format!(
+                            "startup background (firewall/registry) selesai dalam {} ms",
+                            started.elapsed().as_millis()
+                        ),
+                    );
+                });
+            }
+
+            // Bila "Selalu Terima" aktif, nyalakan penerima DAN penemuan
+            // sejak startup (termasuk saat diluncurkan dengan --minimized)
+            // agar perangkat langsung terlihat saat dipindai dan tetap
             // menerima berkas di latar belakang.
             if receive_enabled {
-                if let Err(err) =
-                    transfer::start_receiver(app.handle().clone(), Arc::clone(&app_state))
-                {
+                let started = std::time::Instant::now();
+                let result = transfer::start_receiver(app.handle().clone(), Arc::clone(&app_state))
+                    .and_then(|_| {
+                        discovery::start_discovery(
+                            app.handle().clone(),
+                            Arc::clone(&app_state),
+                        )
+                    });
+                if let Err(err) = result {
                     diag_log(
                         &app_state.data_dir,
-                        &format!("auto-start penerima gagal: {err}"),
+                        &format!("auto-start penerima/penemuan gagal: {err}"),
+                    );
+                } else {
+                    diag_log(
+                        &app_state.data_dir,
+                        &format!(
+                            "auto-start penerima/penemuan selesai dalam {} ms",
+                            started.elapsed().as_millis()
+                        ),
                     );
                 }
             }
 
             #[cfg(target_os = "windows")]
             {
-                // Integrasi registry (menu Explorer & auto-start) hanya untuk
-                // build rilis, supaya build debug tidak menunjuk ke target\debug.
-                #[cfg(not(debug_assertions))]
-                {
-                    desktop::register_shell_integration();
-                    desktop::register_autostart();
-                }
-
                 if let Err(err) = desktop::setup_tray(app.handle()) {
                     diag_log(
                         &app_state.data_dir,
@@ -443,6 +473,14 @@ pub fn run() {
                     }
                 }
             }
+
+            diag_log(
+                &app_state.data_dir,
+                &format!(
+                    "setup selesai dalam {} ms",
+                    setup_started.elapsed().as_millis()
+                ),
+            );
 
             Ok(())
         })
