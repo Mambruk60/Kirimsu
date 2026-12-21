@@ -2,7 +2,7 @@
 
 Semua perubahan penting Kirimsu dicatat di sini.
 
-## [0.2.0] — 2026-12-20
+## [0.2.0] - 2026-12-21
 
 ### Tampilan dan pengalaman
 

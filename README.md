@@ -31,15 +31,15 @@
 
 ## Unduh
 
-Versi terbaru: **[v0.1.0](https://github.com/Mambruk60/Kirimsu/releases/tag/v0.1.0)** · [semua rilis dan paket](https://github.com/Mambruk60/Kirimsu/releases)
+Versi terbaru: **[v0.2.0](https://github.com/Mambruk60/Kirimsu/releases/tag/v0.2.0)** · [semua rilis dan paket](https://github.com/Mambruk60/Kirimsu/releases)
 
 | Platform | Paket | Ukuran | Unduh |
 | --- | --- | ---: | --- |
-| Windows x64 | Installer NSIS | 1,9 MB | [Kirimsu-Setup-Windows-x64.exe](https://github.com/Mambruk60/Kirimsu/releases/latest/download/Kirimsu-Setup-Windows-x64.exe) |
-| Windows x64 | Installer MSI | 2,6 MB | [Kirimsu-Windows-x64.msi](https://github.com/Mambruk60/Kirimsu/releases/latest/download/Kirimsu-Windows-x64.msi) |
-| Windows x64 | Portable ZIP | 2,3 MB | [Kirimsu-Portable-Windows-x64.zip](https://github.com/Mambruk60/Kirimsu/releases/latest/download/Kirimsu-Portable-Windows-x64.zip) |
-| Android 7.0+ arm64 | APK untuk perangkat fisik | 7,4 MB | [Kirimsu-Android-arm64.apk](https://github.com/Mambruk60/Kirimsu/releases/latest/download/Kirimsu-Android-arm64.apk) |
-| Android x86_64 | APK untuk emulator | 7,8 MB | [Kirimsu-Android-x86_64.apk](https://github.com/Mambruk60/Kirimsu/releases/latest/download/Kirimsu-Android-x86_64.apk) |
+| Windows x64 | Installer NSIS | 2,1 MB | [Kirimsu-Setup-Windows-x64.exe](https://github.com/Mambruk60/Kirimsu/releases/latest/download/Kirimsu-Setup-Windows-x64.exe) |
+| Windows x64 | Installer MSI | 2,8 MB | [Kirimsu-Windows-x64.msi](https://github.com/Mambruk60/Kirimsu/releases/latest/download/Kirimsu-Windows-x64.msi) |
+| Windows x64 | Portable ZIP | 2,4 MB | [Kirimsu-Portable-Windows-x64.zip](https://github.com/Mambruk60/Kirimsu/releases/latest/download/Kirimsu-Portable-Windows-x64.zip) |
+| Android 7.0+ arm64 | APK untuk perangkat fisik | 7,5 MB | [Kirimsu-Android-arm64.apk](https://github.com/Mambruk60/Kirimsu/releases/latest/download/Kirimsu-Android-arm64.apk) |
+| Android x86_64 | APK untuk emulator | 7,9 MB | [Kirimsu-Android-x86_64.apk](https://github.com/Mambruk60/Kirimsu/releases/latest/download/Kirimsu-Android-x86_64.apk) |
 
 Checksum SHA-256 untuk semua paket: [SHA256SUMS.txt](https://github.com/Mambruk60/Kirimsu/releases/latest/download/SHA256SUMS.txt).
 
