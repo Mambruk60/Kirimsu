@@ -7,4 +7,6 @@
     <color name="teal_700">#FF018786</color>
     <color name="black">#FF000000</color>
     <color name="white">#FFFFFFFF</color>
+    <!-- Latar cream sama dengan React SplashScreen agar transisi mulus. -->
+    <color name="splash_background">#FFF6FAFF</color>
 </resources>

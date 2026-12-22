@@ -1,23 +1,37 @@
 import { useState } from "react";
-import type { UpdateInfo } from "../types";
+import type { UpdateInfo, UpdatePhase } from "../types";
 import { XIcon } from "./icons";
 
 export interface UpdateBannerProps {
   info: UpdateInfo;
   onInstall: () => Promise<void> | void;
   onDismiss: () => void;
+  phase?: UpdatePhase;
 }
 
 /**
  * Banner pembaruan inline di atas konten utama (bukan toast mengambang).
  * Pengguna memilih sendiri kapan memperbarui; tidak ada pemasangan otomatis.
  */
-export function UpdateBanner({ info, onInstall, onDismiss }: UpdateBannerProps) {
+export function UpdateBanner({
+  info,
+  onInstall,
+  onDismiss,
+  phase = "idle",
+}: UpdateBannerProps) {
   const [installing, setInstalling] = useState(false);
   const notes = info.notes?.trim();
+  const busy = phase === "downloading" || phase === "installing";
+  const disabled = busy || installing || phase === "ready";
+
+  let label = "Perbarui";
+  if (phase === "downloading") label = "Mengunduh…";
+  else if (phase === "installing") label = "Memasang…";
+  else if (phase === "ready") label = "Siap dipasang";
+  else if (phase === "error") label = "Coba lagi";
 
   async function handleInstall() {
-    if (installing) return;
+    if (disabled) return;
     setInstalling(true);
     try {
       await onInstall();
@@ -50,22 +64,23 @@ export function UpdateBanner({ info, onInstall, onDismiss }: UpdateBannerProps) 
       <button
         type="button"
         onClick={() => void handleInstall()}
-        disabled={installing}
+        disabled={disabled}
         className="inline-flex min-h-9 shrink-0 items-center justify-center gap-1.5 rounded-full bg-sage-600 px-3.5 text-xs font-bold text-white transition hover:bg-sage-700 disabled:opacity-60"
       >
-        {installing ? (
+        {busy || installing ? (
           <span
             aria-hidden="true"
             className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-white/40 border-t-white"
           />
         ) : null}
-        Perbarui
+        {label}
       </button>
       <button
         type="button"
         onClick={onDismiss}
+        disabled={busy}
         aria-label="Tutup pemberitahuan pembaruan"
-        className="grid h-9 w-9 shrink-0 place-items-center rounded-full text-ink/50 transition hover:bg-sage-50 hover:text-ink"
+        className="grid h-9 w-9 shrink-0 place-items-center rounded-full text-ink/50 transition hover:bg-sage-50 hover:text-ink disabled:pointer-events-none disabled:opacity-40"
       >
         <XIcon className="h-3.5 w-3.5" />
       </button>

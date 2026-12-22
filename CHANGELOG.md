@@ -2,6 +2,22 @@
 
 Semua perubahan penting Kirimsu dicatat di sini.
 
+## [0.2.1] - 2026-12-22
+
+### Pembaruan aplikasi
+
+- Banner pembaruan menampilkan fase **Mengunduh… / Memasang… / Siap dipasang / Coba lagi**; tombol dinonaktifkan selama proses berjalan dan klik ganda dicegah.
+- Windows mengirim event status `update-status` (`downloading`, `installing`) dari backend.
+- Android mengunduh APK pembaruan langsung di dalam aplikasi lewat bridge native (streaming ke cache, redirect HTTPS, validasi URL resmi), lalu membuka installer via FileProvider tanpa membuka browser.
+- Splash system Android 12+ dibuat transparan dengan latar cream sehingga tidak ada lagi dua lapisan loading (ikon besar lalu ikon kecil); yang terlihat hanya logo animasi aplikasi.
+
+### Stabilitas
+
+- Status transfer dipusatkan di `src/lib/transferStatus.ts` (`queued | sending | completed | failed | cancelled`); `App.tsx` dan `ui.tsx` memakai normalisasi yang sama.
+- Reset sesi ruang kirim memakai token proses dari backend (`get_process_token`): sesi tetap bertahan saat tray/reload WebView dan dimulai baru setelah proses benar-benar ditutup, termasuk di WebView2.
+- `ensureReceiverRunning` idempoten (ref + promise in-flight) dipakai di startup, ruang kirim, dan grup.
+- `receiveEnabled` tidak pernah disimpan otomatis oleh pemindaian atau grup; hanya toggle eksplisit pengguna.
+
 ## [0.2.0] - 2026-12-21
 
 ### Tampilan dan pengalaman

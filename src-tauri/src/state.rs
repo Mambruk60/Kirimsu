@@ -199,6 +199,8 @@ pub struct AppState {
     pub pending_joins: Mutex<HashMap<String, PendingJoin>>,
     /// Path dari argumen `--share` saat instance utama pertama kali diluncurkan.
     pub launch_share: Mutex<Option<String>>,
+    /// Token unik per proses; dipakai frontend untuk mendeteksi restart/reset sesi.
+    pub process_token: String,
 }
 
 impl AppState {
@@ -224,6 +226,7 @@ impl AppState {
             group: Mutex::new(None),
             pending_joins: Mutex::new(HashMap::new()),
             launch_share: Mutex::new(None),
+            process_token: uuid::Uuid::new_v4().to_string(),
         }
     }
 

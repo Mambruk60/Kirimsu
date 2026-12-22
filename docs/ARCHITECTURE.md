@@ -35,11 +35,11 @@ ke pihak ketiga.
 
 ## Command Tauri
 
-Ada **37 command** yang terdaftar di `src-tauri/src/lib.rs`.
+Ada **38 command** yang terdaftar di `src-tauri/src/lib.rs`.
 
 | Kelompok | Command |
 | --- | --- |
-| Konfigurasi dan info | `get_config`, `save_config`, `get_network_info`, `get_app_info` |
+| Konfigurasi dan info | `get_config`, `save_config`, `get_network_info`, `get_app_info`, `get_process_token` |
 | Perangkat tepercaya | `add_trusted_device`, `list_trusted_devices`, `delete_trusted_device` |
 | Penemuan dan penerima | `start_discovery`, `stop_discovery`, `probe_peer`, `refresh_discovery`, `start_receiver`, `stop_receiver`, `get_receiver_port`, `ping_peer` |
 | Transfer | `send_file`, `cache_file_bytes`, `cancel_transfer`, `list_transfers`, `clear_transfers`, `reveal_in_explorer`, `ensure_save_dir` |
@@ -48,7 +48,8 @@ Ada **37 command** yang terdaftar di `src-tauri/src/lib.rs`.
 
 Peristiwa backend ke UI (Tauri Events): `peer-found`, `group-found`,
 `group-join-request`, `transfer-progress`, `transfer-received`, `share-request`
-(path dari context menu Windows), dan `always-receive-changed`.
+(path dari context menu Windows), `always-receive-changed`, dan `update-status`
+(`downloading`/`installing` untuk pembaruan Windows).
 
 ## Penemuan dan transfer
 
@@ -82,6 +83,11 @@ Peristiwa backend ke UI (Tauri Events): `peer-found`, `group-found`,
 - Berkas yang diterima di-scan lewat `MediaScannerConnection` agar muncul di
   Galeri/Files. APK yang diterima dibuka dengan FileProvider dan MIME installer.
 - Ikon bagikan di header membagikan APK aplikasi (via FileProvider).
+- Splash system Android 12+ memakai ikon transparan + latar cream agar menyatu
+  dengan SplashScreen React (hanya satu loading).
+- Pembaruan Android diunduh di dalam aplikasi lewat `startApkUpdate` (bridge
+  native, streaming ke cache) lalu installer dibuka via FileProvider; status
+  dikirim ke frontend lewat `window.__kirimsuUpdateEvent`.
 - Tidak ada toast overlay di dalam aplikasi; kegagalan penting tampil sebagai
   banner inline di konten.
 

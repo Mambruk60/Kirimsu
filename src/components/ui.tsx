@@ -1,5 +1,9 @@
 import type { ReactNode } from "react";
 import { FolderIcon } from "./icons";
+import {
+  getTransferStatusMeta,
+  normalizeTransferStatus,
+} from "../lib/transferStatus";
 
 /* ---------- Tombol ---------- */
 
@@ -282,26 +286,7 @@ export interface StatusMeta {
 }
 
 export function getStatusMeta(status: string): StatusMeta {
-  const s = status.toLowerCase();
-  if (
-    s.includes("fail") ||
-    s.includes("error") ||
-    s.includes("gagal")
-  ) {
-    return { key: "failed", label: "Gagal", tone: "claySolid" };
-  }
-  if (s.includes("cancel") || s.includes("batal")) {
-    return { key: "cancelled", label: "Dibatalkan", tone: "neutral" };
-  }
-  if (
-    s.includes("complet") ||
-    s.includes("done") ||
-    s.includes("success") ||
-    s.includes("selesai")
-  ) {
-    return { key: "done", label: "Selesai", tone: "sage" };
-  }
-  return { key: "ongoing", label: "Berlangsung", tone: "clay" };
+  return getTransferStatusMeta(normalizeTransferStatus(status));
 }
 
 /** Arah transfer dari backend bisa beragam penulisannya; normalisasi di sini. */

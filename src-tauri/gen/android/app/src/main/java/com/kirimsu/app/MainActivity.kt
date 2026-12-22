@@ -25,12 +25,19 @@ import androidx.core.view.updatePadding
 import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
+import java.io.IOException
+import java.net.HttpURLConnection
+import java.net.URL
 import java.net.URLConnection
 import java.util.Collections
 import org.json.JSONArray
 import org.json.JSONObject
 
 private const val MIME_APK = "application/vnd.android.package-archive"
+// Hanya APK rilis resmi Kirimsu dari GitHub yang boleh diunduh lewat bridge.
+private const val UPDATE_APK_URL_PREFIX =
+  "https://github.com/Mambruk60/Kirimsu/releases/download/"
+private const val UPDATE_MAX_REDIRECTS = 5
 
 /**
  * Tentukan MIME dari ekstensi nama berkas. Dipakai untuk membuka APK dari
@@ -787,6 +794,9 @@ class MainActivity : TauriActivity() {
   }
 
   class ShareItBridge(private val activity: MainActivity) {
+    // Mencegah dua unduhan pembaruan berjalan bersamaan dan menimpa berkas
+    // yang sama di cacheDir/update.
+    private var updateDownloading = false
 
     @JavascriptInterface
     fun resolvePath(uriString: String): String? {
@@ -1055,6 +1065,243 @@ class MainActivity : TauriActivity() {
         }
         throw e
       }
+    }
+
+    /**
+     * Unduh APK pembaruan dari rilis GitHub resmi lalu buka pemasang paket
+     * tanpa chooser. Alur:
+     * - "error:..." bila URL bukan dari prefix rilis resmi / tidak aman.
+     * - "settings" bila izin "Instal aplikasi tidak dikenal" belum ada
+     *   (halaman Pengaturan dibuka, unduhan belum dimulai).
+     * - "started" bila unduhan dimulai di thread latar; hasil akhirnya
+     *   dikirim ke window.__kirimsuUpdateEvent("ready" | "settings" |
+     *   "error:<pesan>").
+     */
+    @JavascriptInterface
+    fun startApkUpdate(url: String): String {
+      if (!isValidUpdateUrl(url)) {
+        return "error:Tautan pembaruan tidak valid."
+      }
+      return try {
+        // Izin pemasangan dicek sebelum mengunduh agar tidak membuang kuota.
+        if (Build.VERSION.SDK_INT >= 26 &&
+            !activity.packageManager.canRequestPackageInstalls()) {
+          openUnknownSourcesSettings()
+          return "settings"
+        }
+        synchronized(this) {
+          if (updateDownloading) {
+            return "started"
+          }
+          updateDownloading = true
+        }
+        try {
+          Thread {
+            val updateDir = File(activity.applicationContext.cacheDir, "update")
+            val apkFile = File(updateDir, "Kirimsu-update.apk")
+            val partFile = File(updateDir, "Kirimsu-update.apk.part")
+            try {
+              // Bersihkan sisa unduhan lama sebelum mulai.
+              if (updateDir.exists()) {
+                val stale = updateDir.listFiles()
+                if (stale != null) {
+                  for (f in stale) {
+                    try {
+                      f.delete()
+                    } catch (e: Exception) {
+                      // Abaikan sisa berkas yang tidak bisa dihapus.
+                    }
+                  }
+                }
+              } else if (!updateDir.mkdirs() && !updateDir.exists()) {
+                throw IOException("Gagal menyiapkan folder pembaruan")
+              }
+              downloadUpdateApk(url, partFile)
+              if (apkFile.exists()) {
+                apkFile.delete()
+              }
+              if (!partFile.renameTo(apkFile)) {
+                throw IOException("Gagal menyelesaikan unduhan")
+              }
+              activity.runOnUiThread {
+                finishUpdateInstall(apkFile)
+              }
+            } catch (e: Exception) {
+              try {
+                if (partFile.exists()) {
+                  partFile.delete()
+                }
+              } catch (e2: Exception) {
+                // Abaikan: berkas parsial akan dibersihkan pada unduhan berikutnya.
+              }
+              Log.e("ShareItBridge", "startApkUpdate gagal", e)
+              sendUpdateEvent("error:" + shortUpdateError(e))
+            } finally {
+              synchronized(this) {
+                updateDownloading = false
+              }
+            }
+          }.apply { isDaemon = true }.start()
+        } catch (e: Exception) {
+          synchronized(this) {
+            updateDownloading = false
+          }
+          Log.e("ShareItBridge", "startApkUpdate gagal memulai thread", e)
+          return "error:Gagal memulai unduhan pembaruan."
+        }
+        "started"
+      } catch (e: Exception) {
+        Log.e("ShareItBridge", "startApkUpdate gagal", e)
+        "error:" + shortUpdateError(e)
+      }
+    }
+
+    /**
+     * Validasi URL: wajib diawali prefix rilis resmi, tanpa spasi, tanda
+     * kutip, atau karakter kontrol.
+     */
+    private fun isValidUpdateUrl(url: String): Boolean {
+      if (url.length > 2048 || !url.startsWith(UPDATE_APK_URL_PREFIX)) {
+        return false
+      }
+      for (ch in url) {
+        if (ch.isWhitespace() || ch == '"' || ch == '\'' ||
+            ch.code < 0x20 || ch.code == 0x7f) {
+          return false
+        }
+      }
+      return true
+    }
+
+    /**
+     * Unduh APK streaming ke berkas .part. Redirect diikuti manual (maks.
+     * 5 kali, wajib tetap HTTPS). Tidak pernah memuat seluruh APK ke memori.
+     */
+    private fun downloadUpdateApk(url: String, partFile: File) {
+      var current = URL(url)
+      var redirects = 0
+      while (true) {
+        val conn = current.openConnection() as HttpURLConnection
+        try {
+          conn.connectTimeout = 20_000
+          conn.readTimeout = 60_000
+          conn.instanceFollowRedirects = false
+          conn.requestMethod = "GET"
+          conn.setRequestProperty("User-Agent", "Kirimsu-Android-Update")
+          conn.setRequestProperty(
+            "Accept",
+            "application/vnd.android.package-archive, application/octet-stream, */*"
+          )
+          val code = conn.responseCode
+          if (code in 300..399) {
+            val location = conn.getHeaderField("Location")
+            if (location.isNullOrEmpty()) {
+              throw IOException("Pengalihan tidak lengkap")
+            }
+            if (redirects >= UPDATE_MAX_REDIRECTS) {
+              throw IOException("Terlalu banyak pengalihan")
+            }
+            val next = URL(current, location)
+            if (next.protocol != "https") {
+              throw IOException("Pengalihan bukan HTTPS")
+            }
+            current = next
+            redirects++
+            continue
+          }
+          if (code != HttpURLConnection.HTTP_OK) {
+            throw IOException("HTTP $code")
+          }
+          var total = 0L
+          conn.inputStream.use { input ->
+            FileOutputStream(partFile).use { output ->
+              val buffer = ByteArray(64 * 1024)
+              while (true) {
+                val read = input.read(buffer)
+                if (read < 0) {
+                  break
+                }
+                if (read > 0) {
+                  output.write(buffer, 0, read)
+                  total += read
+                }
+              }
+              output.flush()
+            }
+          }
+          if (total <= 0L) {
+            throw IOException("Berkas pembaruan kosong")
+          }
+          return
+        } finally {
+          conn.disconnect()
+        }
+      }
+    }
+
+    /**
+     * Dipanggil di UI thread setelah unduhan selesai: beri tahu frontend
+     * "ready", lalu buka pemasang paket (atau Pengaturan bila izin belum ada).
+     */
+    private fun finishUpdateInstall(apkFile: File) {
+      sendUpdateEvent("ready")
+      if (Build.VERSION.SDK_INT >= 26 &&
+          !activity.packageManager.canRequestPackageInstalls()) {
+        openUnknownSourcesSettings()
+        sendUpdateEvent("settings")
+        return
+      }
+      try {
+        val uri = FileProvider.getUriForFile(
+          activity,
+          activity.packageName + ".fileprovider",
+          apkFile
+        )
+        val intent = Intent(Intent.ACTION_VIEW).apply {
+          setDataAndType(uri, MIME_APK)
+          addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+          clipData = ClipData.newRawUri("Kirimsu", uri)
+        }
+        activity.startActivity(intent)
+      } catch (e: Exception) {
+        Log.e("ShareItBridge", "finishUpdateInstall gagal membuka pemasang", e)
+        sendUpdateEvent("error:Gagal membuka pemasang paket.")
+      }
+    }
+
+    /**
+     * Panggil window.__kirimsuUpdateEvent(status) di WebView lewat UI thread.
+     * Status di-quote dengan JSONObject.quote agar aman masuk ke kode JS.
+     */
+    private fun sendUpdateEvent(status: String) {
+      val js = "window.__kirimsuUpdateEvent && window.__kirimsuUpdateEvent(" +
+        JSONObject.quote(status) + ");"
+      activity.runOnUiThread {
+        try {
+          activity.webView?.evaluateJavascript(js, null)
+        } catch (e: Exception) {
+          Log.e("ShareItBridge", "sendUpdateEvent gagal", e)
+        }
+      }
+    }
+
+    private fun shortUpdateError(e: Exception): String {
+      val raw = e.message?.takeIf { it.isNotBlank() } ?: e.javaClass.simpleName
+      val singleLine = raw.replace('\n', ' ').replace('\r', ' ').trim()
+      return if (singleLine.length > 120) singleLine.substring(0, 120) else singleLine
+    }
+
+    private fun openUnknownSourcesSettings() {
+      openSettingsOnUiThread(
+        listOf(
+          Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES).apply {
+            data = Uri.parse("package:" + activity.packageName)
+          },
+          Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+            data = Uri.parse("package:" + activity.packageName)
+          }
+        )
+      )
     }
 
     /**

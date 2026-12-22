@@ -5,6 +5,8 @@ use std::cmp::Ordering;
 use std::process::Command;
 #[cfg(target_os = "windows")]
 use std::os::windows::process::CommandExt;
+#[cfg(target_os = "windows")]
+use tauri::Emitter;
 
 const RELEASES_API_URL: &str =
     "https://api.github.com/repos/Mambruk60/Kirimsu/releases/latest";
@@ -56,6 +58,22 @@ fn is_newer_version(latest: &str, current: &str) -> bool {
     false
 }
 
+fn find_asset_url(value: &serde_json::Value, asset_name: &str) -> Option<String> {
+    value
+        .get("assets")
+        .and_then(|item| item.as_array())
+        .and_then(|assets| {
+            assets.iter().find_map(|asset| {
+                let url = asset.get("browser_download_url")?.as_str()?;
+                if url.ends_with(asset_name) {
+                    Some(url.to_string())
+                } else {
+                    None
+                }
+            })
+        })
+}
+
 #[tauri::command]
 pub fn check_for_update() -> Result<UpdateInfo, String> {
     let output = curl_command()
@@ -104,26 +122,10 @@ pub fn check_for_update() -> Result<UpdateInfo, String> {
         .and_then(|item| item.as_str())
         .map(|text| text.to_string());
 
-    let find_asset = |asset_name: &str| -> Option<String> {
-        value
-            .get("assets")
-            .and_then(|item| item.as_array())
-            .and_then(|assets| {
-                assets.iter().find_map(|asset| {
-                    let url = asset.get("browser_download_url")?.as_str()?;
-                    if url.ends_with(asset_name) {
-                        Some(url.to_string())
-                    } else {
-                        None
-                    }
-                })
-            })
-    };
-
     let download_url =
-        find_asset(WINDOWS_ASSET_NAME).unwrap_or_else(|| release_url.clone());
+        find_asset_url(&value, WINDOWS_ASSET_NAME).unwrap_or_else(|| release_url.clone());
     let android_download_url =
-        find_asset(ANDROID_ASSET_NAME).unwrap_or_else(|| release_url.clone());
+        find_asset_url(&value, ANDROID_ASSET_NAME).unwrap_or_else(|| release_url.clone());
 
     Ok(UpdateInfo {
         available: is_newer_version(&latest_version, &current_version),
@@ -152,6 +154,8 @@ pub fn install_update(app: tauri::AppHandle, url: String) -> Result<(), String> 
             return Err("Tautan pembaruan tidak valid.".to_string());
         }
 
+        let _ = app.emit("update-status", "downloading");
+
         let installer = std::env::temp_dir().join("Kirimsu-Setup-latest.exe");
         let _ = std::fs::remove_file(&installer);
         let output = curl_command()
@@ -174,6 +178,8 @@ pub fn install_update(app: tauri::AppHandle, url: String) -> Result<(), String> 
         if size == 0 {
             return Err("Berkas pembaruan kosong atau tidak ditemukan.".to_string());
         }
+
+        let _ = app.emit("update-status", "installing");
 
         crate::desktop::EXITING.store(true, std::sync::atomic::Ordering::SeqCst);
         let installer_path = installer.clone();
@@ -213,5 +219,43 @@ mod tests {
     fn parse_version_strips_prefix_and_suffix() {
         assert_eq!(parse_version("v1.2.3"), vec![1, 2, 3]);
         assert_eq!(parse_version("0.1.0-beta.1"), vec![0, 1, 0]);
+    }
+
+    #[test]
+    fn find_asset_url_selects_windows_and_android_assets() {
+        let release = serde_json::json!({
+            "assets": [
+                { "browser_download_url": "https://example.com/Kirimsu-Linux.AppImage" },
+                { "browser_download_url": "https://example.com/Kirimsu-Setup-Windows-x64.exe" },
+                { "browser_download_url": "https://example.com/Kirimsu-Android-arm64.apk" }
+            ]
+        });
+        assert_eq!(
+            find_asset_url(&release, WINDOWS_ASSET_NAME).as_deref(),
+            Some("https://example.com/Kirimsu-Setup-Windows-x64.exe")
+        );
+        assert_eq!(
+            find_asset_url(&release, ANDROID_ASSET_NAME).as_deref(),
+            Some("https://example.com/Kirimsu-Android-arm64.apk")
+        );
+    }
+
+    #[test]
+    fn find_asset_url_missing_falls_back_to_release_url() {
+        let release = serde_json::json!({
+            "assets": [
+                { "browser_download_url": "https://example.com/Kirimsu-Linux.AppImage" }
+            ]
+        });
+        let release_url = "https://github.com/Mambruk60/Kirimsu/releases/tag/v0.2.1";
+        assert_eq!(find_asset_url(&release, WINDOWS_ASSET_NAME), None);
+        assert_eq!(find_asset_url(&release, ANDROID_ASSET_NAME), None);
+
+        let download_url =
+            find_asset_url(&release, WINDOWS_ASSET_NAME).unwrap_or_else(|| release_url.to_string());
+        let android_download_url = find_asset_url(&release, ANDROID_ASSET_NAME)
+            .unwrap_or_else(|| release_url.to_string());
+        assert_eq!(download_url, release_url);
+        assert_eq!(android_download_url, release_url);
     }
 }

@@ -192,6 +192,11 @@ pub fn stop_receiver(state: State<'_, Arc<AppState>>) -> Result<(), String> {
 }
 
 #[tauri::command]
+pub fn get_process_token(state: State<'_, Arc<AppState>>) -> Result<String, String> {
+    Ok(shared(&state).process_token.clone())
+}
+
+#[tauri::command]
 pub fn get_receiver_port(state: State<'_, Arc<AppState>>) -> Result<u16, String> {
     shared(&state).receiver_port_value()
 }

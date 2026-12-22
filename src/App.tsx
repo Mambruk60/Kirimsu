@@ -13,6 +13,7 @@ import {
   getConfig,
   getGroup,
   getNetworkInfo,
+  getProcessToken,
   getReceiverPort,
   installUpdate,
   listGroupJoinRequests,
@@ -24,6 +25,7 @@ import {
   onShareRequest,
   onTransferProgress,
   onTransferReceived,
+  onUpdateStatus,
   openExternalUrl,
   openFile,
   pingPeer,
@@ -53,7 +55,12 @@ import type {
   PeerInfo,
   TransferRecord,
   UpdateInfo,
+  UpdatePhase,
 } from "./types";
+import {
+  normalizeTransferStatus,
+  toTargetStatus,
+} from "./lib/transferStatus";
 import {
   MobileBottomNav,
   MobileHeader,
@@ -128,16 +135,6 @@ function isDefaultProfileName(name: string | null | undefined): boolean {
   return trimmed === "" || trimmed.toLowerCase() === "saya";
 }
 
-/** Status transfer backend → status target chat. */
-function toChatStatus(status: string): ChatTargetStatus {
-  const s = status.toLowerCase();
-  if (s.includes("fail") || s.includes("cancel")) return "failed";
-  if (s.includes("complet") || s.includes("done") || s.includes("success")) {
-    return "done";
-  }
-  return "sending";
-}
-
 /* ---------- Ruang kirim tersimpan ----------
    Bertahan saat jendela disembunyikan ke tray dan saat activity/WebView
    dibuat ulang dalam proses yang sama (sessionStorage ikut bertahan),
@@ -155,6 +152,8 @@ interface SavedRoom {
   selectedPeerIds: string[];
   activeGroupId: string | null;
   savedAt: number;
+  /** Token proses saat ruang disimpan; pembeda cold start vs reload WebView. */
+  processToken?: string;
 }
 
 function readSavedRoom(): SavedRoom | null {
@@ -175,6 +174,10 @@ function readSavedRoom(): SavedRoom | null {
           ? parsed.activeGroupId
           : null,
       savedAt: typeof parsed.savedAt === "number" ? parsed.savedAt : 0,
+      processToken:
+        typeof parsed.processToken === "string" && parsed.processToken !== ""
+          ? parsed.processToken
+          : undefined,
     };
   } catch {
     // JSON rusak / penyimpanan diblokir: anggap tidak ada ruang tersimpan.
@@ -231,6 +234,7 @@ export default function App() {
   const [splashMinElapsed, setSplashMinElapsed] = useState(false);
   const [onboarded, setOnboarded] = useState(() => hasProfileOnboarded());
   const [updateInfo, setUpdateInfo] = useState<UpdateInfo | null>(null);
+  const [updatePhase, setUpdatePhase] = useState<UpdatePhase>("idle");
 
   const [peers, setPeers] = useState<PeerInfo[]>([]);
   const [selectedPeerIds, setSelectedPeerIds] = useState<string[]>([]);
@@ -271,6 +275,13 @@ export default function App() {
 
   const discoveringRef = useRef(false);
   const discoveryBusyRef = useRef(false);
+  /** Token proses aplikasi; kosong bila gagal didapat (fallback sessionStorage). */
+  const processTokenRef = useRef<string | null>(null);
+  /** Cegah klik ganda memicu dua unduhan/instalasi pembaruan. */
+  const updateBusyRef = useRef(false);
+  const receiverOnRef = useRef(false);
+  const receiverPortRef = useRef<number | null>(null);
+  const receiverStartPromiseRef = useRef<Promise<number> | null>(null);
   const transfersRef = useRef<Set<string>>(new Set());
   /** Pemetaan id transfer backend → pesan chat & perangkat tujuannya. */
   const chatBindingsRef = useRef<Map<string, { messageId: string; peerId: string }>>(
@@ -310,37 +321,61 @@ export default function App() {
   }, []);
 
   /* Pulihkan ruang kirim saat aplikasi/WebView dibuat ulang. Task yang
-     dihapus dari Recents berarti pengguna menutup aplikasi: ruang berakhir. */
+     dihapus dari Recents berarti pengguna menutup aplikasi: ruang berakhir.
+     Token proses membedakan cold start (proses baru) dari reload WebView
+     dalam proses yang sama; penanda sessionStorage lama tetap menjadi
+     fallback bila token gagal didapat. */
   useEffect(() => {
     let cancelled = false;
-    const bridge =
-      typeof window !== "undefined" ? window.ShareItAndroid : undefined;
-    let taskRemoved = false;
-    try {
-      taskRemoved = bridge?.wasTaskRemoved?.() === true;
-    } catch {
-      /* Bridge tidak tersedia / gagal: anggap task masih hidup. */
-    }
-    if (taskRemoved) {
-      clearSavedRoom();
-      setRoomReady(true);
-      return;
-    }
 
-    const saved = readSavedRoom();
-    if (!saved) {
-      setRoomReady(true);
-      return;
-    }
-    if (!isRoomAlive()) {
-      // Cold start setelah proses aplikasi benar-benar berakhir (quit):
-      // sessionStorage kosong, jadi sesi ruang kirim lama tidak dipulihkan.
-      clearSavedRoom();
-      setRoomReady(true);
-      return;
-    }
+    const restore = async () => {
+      let token: string | null = null;
+      try {
+        const rawToken = await getProcessToken();
+        if (typeof rawToken === "string" && rawToken.trim() !== "") {
+          token = rawToken;
+        }
+      } catch {
+        token = null;
+      }
+      if (cancelled) return;
+      processTokenRef.current = token;
 
-    void (async () => {
+      const bridge =
+        typeof window !== "undefined" ? window.ShareItAndroid : undefined;
+      let taskRemoved = false;
+      try {
+        taskRemoved = bridge?.wasTaskRemoved?.() === true;
+      } catch {
+        /* Bridge tidak tersedia / gagal: anggap task masih hidup. */
+      }
+      if (taskRemoved) {
+        clearSavedRoom();
+        setRoomReady(true);
+        return;
+      }
+
+      const saved = readSavedRoom();
+      if (!saved) {
+        setRoomReady(true);
+        return;
+      }
+      if (token && saved.processToken) {
+        if (saved.processToken !== token) {
+          // Cold start setelah proses aplikasi benar-benar berakhir: token
+          // proses berubah, jadi sesi ruang kirim lama tidak dipulihkan.
+          clearSavedRoom();
+          setRoomReady(true);
+          return;
+        }
+        // Token sama: reload WebView dalam proses yang sama → pulihkan.
+      } else if (!isRoomAlive()) {
+        // Fallback penanda lama / token gagal didapat: cold start.
+        clearSavedRoom();
+        setRoomReady(true);
+        return;
+      }
+
       let group: GroupInfo | null = null;
       if (saved.step === 2 && saved.activeGroupId) {
         try {
@@ -369,7 +404,9 @@ export default function App() {
         }
       }
       setRoomReady(true);
-    })();
+    };
+
+    void restore();
 
     return () => {
       cancelled = true;
@@ -393,6 +430,7 @@ export default function App() {
         selectedPeerIds,
         activeGroupId: activeGroup?.id ?? null,
         savedAt: Date.now(),
+        processToken: processTokenRef.current ?? undefined,
       });
     } else {
       clearSavedRoom();
@@ -588,15 +626,54 @@ export default function App() {
     try {
       const port = await getReceiverPort();
       if (port > 0) {
+        receiverOnRef.current = true;
+        receiverPortRef.current = port;
         setReceiverOn(true);
         setReceiverPort(port);
       } else {
+        receiverOnRef.current = false;
+        receiverPortRef.current = null;
         setReceiverOn(false);
         setReceiverPort(null);
       }
     } catch {
       /* Abaikan: sinkronisasi tidak boleh membatalkan operasi yang berhasil. */
     }
+  }, []);
+
+  /* Pastikan server penerima berjalan; idempoten dan aman dipanggil
+     bersamaan (memakai ref + promise in-flight) tanpa menyimpan preferensi
+     "Selalu Terima". Mengembalikan port penerima (0 bila tidak diketahui). */
+  const ensureReceiverRunning = useCallback(async (): Promise<number> => {
+    if (receiverOnRef.current) {
+      if (receiverPortRef.current !== null) return receiverPortRef.current;
+      try {
+        const port = await getReceiverPort();
+        if (port > 0) {
+          receiverPortRef.current = port;
+          setReceiverPort(port);
+          return port;
+        }
+      } catch {
+        /* Abaikan: pemanggil tetap bisa melanjutkan. */
+      }
+      return 0;
+    }
+    if (!receiverStartPromiseRef.current) {
+      const promise = startReceiver()
+        .then((port) => {
+          receiverOnRef.current = true;
+          receiverPortRef.current = port;
+          setReceiverOn(true);
+          setReceiverPort(port);
+          return port;
+        })
+        .finally(() => {
+          receiverStartPromiseRef.current = null;
+        });
+      receiverStartPromiseRef.current = promise;
+    }
+    return receiverStartPromiseRef.current;
   }, []);
 
   const refreshTransfers = useCallback(async () => {
@@ -623,7 +700,7 @@ export default function App() {
               ? byId.get(target.transferId)
               : undefined;
             if (!record) return target;
-            const status = toChatStatus(record.status);
+            const status = toTargetStatus(normalizeTransferStatus(record.status));
             if (
               target.progress !== record.progress ||
               target.status !== status
@@ -657,7 +734,7 @@ export default function App() {
             return {
               ...target,
               progress: record.progress,
-              status: toChatStatus(record.status),
+              status: toTargetStatus(normalizeTransferStatus(record.status)),
               error: record.error ?? target.error,
             };
           });
@@ -674,12 +751,9 @@ export default function App() {
   /** Buat/perbarui bubble kiri untuk berkas yang sedang/masuk diterima. */
   const upsertIncomingMessage = useCallback(
     (record: TransferRecord, progress: number, backendStatus: string) => {
-      const status: ChatTargetStatus =
-        backendStatus === "completed" || backendStatus === "done"
-          ? "done"
-          : backendStatus === "failed" || backendStatus === "cancelled"
-            ? "failed"
-            : "sending";
+      const status: ChatTargetStatus = toTargetStatus(
+        normalizeTransferStatus(backendStatus),
+      );
       const messageId = `in-${record.id}`;
       incomingBindingsRef.current.set(record.id, messageId);
 
@@ -803,6 +877,14 @@ export default function App() {
          jadi satu panggilan ini cukup; konfigurasi tidak disimpan ulang. */
       if (cfgResult.value.receiveEnabled && !discoveringRef.current) {
         try {
+          try {
+            await withTimeout(
+              ensureReceiverRunning(),
+              STARTUP_START_TIMEOUT_MS,
+            );
+          } catch {
+            /* Sinkronisasi penerima di bawah akan merekonsiliasi state. */
+          }
           await withTimeout(startDiscovery(), STARTUP_START_TIMEOUT_MS);
           discoveringRef.current = true;
           setDiscovering(true);
@@ -822,7 +904,7 @@ export default function App() {
     /* Sinkronkan status penerima sekali (best effort, tidak menahan
        splash). Bila pemindaian menyala, penerima sudah aktif di backend. */
     void syncReceiverState();
-  }, [showError, syncReceiverState]);
+  }, [ensureReceiverRunning, showError, syncReceiverState]);
 
   useEffect(() => {
     let cancelled = false;
@@ -885,7 +967,7 @@ export default function App() {
       onTransferProgress((event) => {
         const binding = chatBindingsRef.current.get(event.id);
         if (binding) {
-          const nextStatus = toChatStatus(event.status);
+          const nextStatus = toTargetStatus(normalizeTransferStatus(event.status));
           setMessages((prev) =>
             prev.map((message) =>
               message.id === binding.messageId
@@ -918,7 +1000,7 @@ export default function App() {
                         ? {
                             ...target,
                             progress: normalizeProgress(event.progress),
-                            status: toChatStatus(event.status),
+                            status: toTargetStatus(normalizeTransferStatus(event.status)),
                           }
                         : target,
                     ),
@@ -932,7 +1014,7 @@ export default function App() {
           // terakhir agar diterapkan begitu binding dibuat.
           pendingProgressRef.current.set(event.id, {
             progress: event.progress,
-            status: toChatStatus(event.status),
+            status: toTargetStatus(normalizeTransferStatus(event.status)),
           });
           void materializeIncoming(event.id, event.progress, event.status);
         }
@@ -1083,15 +1165,15 @@ export default function App() {
       setReceiverBusy(true);
       try {
         if (on) {
-          const port = await startReceiver();
-          setReceiverOn(true);
-          setReceiverPort(port);
+          const port = await ensureReceiverRunning();
           const saved = await persistConfig({ receiveEnabled: true });
           if (saved) {
             showNotice(`Server penerima aktif di port ${port}.`);
           }
         } else {
           await stopReceiver();
+          receiverOnRef.current = false;
+          receiverPortRef.current = null;
           setReceiverOn(false);
           setReceiverPort(null);
           const saved = await persistConfig({ receiveEnabled: false });
@@ -1105,7 +1187,7 @@ export default function App() {
         setReceiverBusy(false);
       }
     },
-    [config, persistConfig, showError, showNotice],
+    [config, ensureReceiverRunning, persistConfig, showError, showNotice],
   );
 
   /** Android: minta ulang izin lewat bridge Kotlin (dialog / pengaturan). */
@@ -1375,25 +1457,127 @@ export default function App() {
     });
   }, [isAndroid, showError]);
 
+  /* Event fase pemasangan pembaruan Windows ("downloading"/"installing"). */
+  useEffect(() => {
+    let cancelled = false;
+    let unlisten: UnlistenFn | null = null;
+    onUpdateStatus((phase) => {
+      if (phase === "downloading" || phase === "installing") {
+        setUpdatePhase(phase);
+      }
+    })
+      .then((fn) => {
+        if (cancelled) fn();
+        else unlisten = fn;
+      })
+      .catch(() => {
+        /* Bukan desktop / event tidak tersedia: abaikan. */
+      });
+    return () => {
+      cancelled = true;
+      if (unlisten) unlisten();
+    };
+  }, []);
+
+  /* Android: callback hasil unduh/pasang APK dari bridge Kotlin. */
+  useEffect(() => {
+    const handler = (event: string) => {
+      if (typeof event !== "string") return;
+      if (event === "ready") {
+        updateBusyRef.current = false;
+        setUpdatePhase("ready");
+        showNotice("APK siap dipasang.");
+      } else if (event === "settings") {
+        updateBusyRef.current = false;
+        setUpdatePhase("idle");
+        showError(
+          "Izinkan pemasangan aplikasi dari sumber ini di pengaturan, lalu coba lagi.",
+        );
+      } else if (event.startsWith("error:")) {
+        updateBusyRef.current = false;
+        setUpdatePhase("error");
+        const detail = event.slice("error:".length).trim();
+        showError(detail || "Gagal memasang pembaruan.");
+      }
+    };
+    window.__kirimsuUpdateEvent = handler;
+    return () => {
+      if (window.__kirimsuUpdateEvent === handler) {
+        delete window.__kirimsuUpdateEvent;
+      }
+    };
+  }, [showError, showNotice]);
+
   const handleInstallUpdate = useCallback(async () => {
     const info = updateInfo;
     if (!info) return;
+    if (updateBusyRef.current) return;
+
     if (isWindowsDesktop) {
+      updateBusyRef.current = true;
+      setUpdatePhase("downloading");
       try {
         await installUpdate(info.downloadUrl);
-        setUpdateInfo(null);
+        // Biarkan status "installing": pemasang biasanya memicu keluar
+        // aplikasi; jangan tutup banner atau reset fase di sini.
+        setUpdatePhase("installing");
       } catch (err) {
+        updateBusyRef.current = false;
+        setUpdatePhase("error");
         showError(`Gagal memasang pembaruan: ${errorMessage(err)}`);
       }
       return;
     }
+
+    if (isAndroid) {
+      const bridge =
+        typeof window !== "undefined" ? window.ShareItAndroid : undefined;
+      if (typeof bridge?.startApkUpdate === "function") {
+        updateBusyRef.current = true;
+        try {
+          const url = info.androidDownloadUrl || info.releaseUrl;
+          const result = bridge.startApkUpdate(url);
+          if (result === "started") {
+            setUpdatePhase("downloading");
+            return;
+          }
+          updateBusyRef.current = false;
+          if (result === "settings") {
+            setUpdatePhase("idle");
+            showError(
+              "Izinkan pemasangan aplikasi dari sumber ini di pengaturan, lalu coba lagi.",
+            );
+          } else if (
+            typeof result === "string" &&
+            result.startsWith("error:")
+          ) {
+            setUpdatePhase("error");
+            showError(
+              result.slice("error:".length).trim() ||
+                "Gagal memasang pembaruan.",
+            );
+          } else {
+            setUpdatePhase("error");
+            showError("Gagal memulai pemasangan pembaruan.");
+          }
+        } catch (err) {
+          updateBusyRef.current = false;
+          setUpdatePhase("error");
+          showError(`Gagal memasang pembaruan: ${errorMessage(err)}`);
+        }
+        return;
+      }
+    }
+
     const url = isAndroid
       ? info.androidDownloadUrl || info.releaseUrl
       : info.downloadUrl || info.releaseUrl;
     try {
       await openExternalUrl(url);
+      setUpdatePhase("idle");
       setUpdateInfo(null);
     } catch (err) {
+      setUpdatePhase("idle");
       showError(`Gagal membuka tautan pembaruan: ${errorMessage(err)}`);
     }
   }, [isAndroid, isWindowsDesktop, showError, updateInfo]);
@@ -1465,17 +1649,13 @@ export default function App() {
         }
 
         // Penerima harus aktif agar permintaan bergabung bisa masuk.
-        if (!receiverOn) {
-          try {
-            const port = await startReceiver();
-            setReceiverOn(true);
-            setReceiverPort(port);
-            // Tidak menyimpan receiveEnabled: penerima dinyalakan implisit
-            // untuk menerima permintaan bergabung, bukan untuk mengubah
-            // preferensi "Selalu Terima".
-          } catch {
-            /* Bukan kegagalan fatal: grup tetap bisa dibuat tanpa join. */
-          }
+        try {
+          await ensureReceiverRunning();
+          // Tidak menyimpan receiveEnabled: penerima dinyalakan implisit
+          // untuk menerima permintaan bergabung, bukan untuk mengubah
+          // preferensi "Selalu Terima".
+        } catch {
+          /* Bukan kegagalan fatal: grup tetap bisa dibuat tanpa join. */
         }
 
         setMessages([]);
@@ -1491,7 +1671,7 @@ export default function App() {
         return false;
       }
     },
-    [activeGroup, receiverOn, showError],
+    [activeGroup, ensureReceiverRunning, showError],
   );
 
   const handleLeaveWorkspace = useCallback(() => {
@@ -1554,17 +1734,13 @@ export default function App() {
       setJoiningGroupId(group.id);
       try {
         // Penerima harus aktif agar berkas grup bisa diterima setelah disetujui.
-        if (!receiverOn) {
-          try {
-            const port = await startReceiver();
-            setReceiverOn(true);
-            setReceiverPort(port);
-            // Tidak menyimpan receiveEnabled: penerima dinyalakan implisit
-            // agar berkas grup bisa diterima, bukan untuk mengubah
-            // preferensi "Selalu Terima".
-          } catch {
-            /* Tetap coba kirim permintaan; pengguna bisa menyalakan nanti. */
-          }
+        try {
+          await ensureReceiverRunning();
+          // Tidak menyimpan receiveEnabled: penerima dinyalakan implisit
+          // agar berkas grup bisa diterima, bukan untuk mengubah
+          // preferensi "Selalu Terima".
+        } catch {
+          /* Tetap coba kirim permintaan; pengguna bisa menyalakan nanti. */
         }
         const result = await requestGroupJoin(group.id, group.ip, group.port);
         if (result.accepted) {
@@ -1581,7 +1757,7 @@ export default function App() {
         setJoiningGroupId(null);
       }
     },
-    [receiverOn, showError, showNotice],
+    [ensureReceiverRunning, showError, showNotice],
   );
 
   /**
@@ -1910,8 +2086,13 @@ export default function App() {
               {updateInfo ? (
                 <UpdateBanner
                   info={updateInfo}
+                  phase={updatePhase}
                   onInstall={handleInstallUpdate}
-                  onDismiss={() => setUpdateInfo(null)}
+                  onDismiss={() => {
+                    setUpdateInfo(null);
+                    setUpdatePhase("idle");
+                    updateBusyRef.current = false;
+                  }}
                 />
               ) : null}
             </div>

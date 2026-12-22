@@ -150,6 +150,14 @@ export interface UpdateInfo {
   notes?: string | null;
 }
 
+/** Fase pemasangan pembaruan yang ditampilkan banner. */
+export type UpdatePhase =
+  | "idle"
+  | "downloading"
+  | "installing"
+  | "ready"
+  | "error";
+
 /**
  * Jembatan Android yang disediakan MainActivity.kt lewat JavascriptInterface.
  * Hanya ada di Android; di desktop/web bernilai undefined sehingga pemanggil
@@ -192,6 +200,8 @@ export interface ShareItAndroidBridge {
   takeSharedFiles?(): string;
   /** Bagikan APK aplikasi ini; "ok" bila berhasil, "error:..." bila gagal. */
   shareAppApk?(): string;
+  /** Mulai unduh/pasang APK pembaruan; "started", "settings", atau "error:...". */
+  startApkUpdate?(url: string): string;
 }
 
 declare global {
@@ -203,5 +213,7 @@ declare global {
     __kirimsuOnSharedFiles?: () => void;
     /** Penanda jendela popup yang disuntikkan Tauri (mis. "history"). */
     __kirimsuPopup?: string;
+    /** Callback event pembaruan APK dari bridge Kotlin. */
+    __kirimsuUpdateEvent?: (event: string) => void;
   }
 }

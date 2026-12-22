@@ -524,6 +524,7 @@ pub fn run() {
             commands::stop_discovery,
             commands::probe_peer,
             commands::refresh_discovery,
+            commands::get_process_token,
             commands::start_receiver,
             commands::stop_receiver,
             commands::get_receiver_port,

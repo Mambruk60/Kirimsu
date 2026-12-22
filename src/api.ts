@@ -284,6 +284,20 @@ export function installUpdate(url: string): Promise<void> {
   return invoke<void>("install_update", { url });
 }
 
+/** Token unik per proses aplikasi; berubah saat aplikasi ditutup & dibuka lagi. */
+export function getProcessToken(): Promise<string> {
+  return invoke<string>("get_process_token");
+}
+
+/** Berlangganan fase pemasangan pembaruan: "downloading" / "installing". */
+export function onUpdateStatus(
+  cb: (phase: string) => void,
+): Promise<UnlistenFn> {
+  return listen<string>("update-status", (event) => {
+    cb(event.payload);
+  });
+}
+
 /* ---------- Event sistem ---------- */
 
 /** Berlangganan perubahan sakelar terima-selalu dari tray. */

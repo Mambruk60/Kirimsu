@@ -1,6 +1,6 @@
 [package]
 name = "shareit-lite"
-version = "0.2.0"
+version = "0.2.1"
 description = "Kirimsu — berbagi file lokal offline-first (Tauri v2 + React)"
 authors = ["Naonao"]
 edition = "2021"
